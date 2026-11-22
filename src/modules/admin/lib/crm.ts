@@ -20,18 +20,35 @@ const humanFormatter = new Intl.DateTimeFormat("ru-RU", {
   year: "numeric",
 });
 
-/** Дата -> "YYYY-MM-DD" в часовом поясе приложения. */
+/**
+ * Дата -> "YYYY-MM-DD" в часовом поясе приложения.
+ */
 export const toDayKey = (date: string | Date): string =>
   dayFormatter.format(new Date(date));
 
-/** Дата -> "dd.mm.yyyy". */
+/**
+ * Дата -> "dd.mm.yyyy".
+ */
 export const formatDay = (date: string | Date): string =>
   humanFormatter.format(new Date(date));
+
+/**
+ * Произвольное форматирование даты (ru) в часовом поясе приложения.
+ */
+export const formatDate = (
+  date: string | Date,
+  options: Intl.DateTimeFormatOptions,
+): string =>
+  new Intl.DateTimeFormat("ru-RU", { timeZone: TIMEZONE, ...options }).format(
+    new Date(date),
+  );
 
 export const addDays = (date: string | Date, days: number): Date =>
   new Date(new Date(date).getTime() + days * 24 * 60 * 60 * 1000);
 
-/** Достаёт id из поля-связи (может прийти как id или как объект). */
+/**
+ * Достаёт id из поля-связи (может прийти как id или как объект).
+ */
 export const relId = (
   value: number | string | { id: number | string } | null | undefined,
 ): number | string | null => {
@@ -96,7 +113,9 @@ export const findAvailableSubscription = async (
   );
 };
 
-/** Пересчитывает количество использованных занятий абонемента по журналу посещений. */
+/**
+ * Пересчитывает количество использованных занятий абонемента по журналу посещений.
+ */
 export const recountSubscription = async (
   req: PayloadRequest,
   subscriptionId: number | string | null,
@@ -117,3 +136,43 @@ export const recountSubscription = async (
     req,
   });
 };
+
+export const WEEKDAY_OPTIONS = [
+  { label: "Понедельник", value: "mon", short: "Пн" },
+  { label: "Вторник", value: "tue", short: "Вт" },
+  { label: "Среда", value: "wed", short: "Ср" },
+  { label: "Четверг", value: "thu", short: "Чт" },
+  { label: "Пятница", value: "fri", short: "Пт" },
+  { label: "Суббота", value: "sat", short: "Сб" },
+  { label: "Воскресенье", value: "sun", short: "Вс" },
+];
+
+/**
+ * Разница в календарных днях между двумя ключами "YYYY-MM-DD".
+ */
+export const daysBetween = (fromKey: string, toKey: string): number =>
+  Math.round((Date.parse(toKey) - Date.parse(fromKey)) / 86400000);
+
+/** "YYYY-MM-DD" + n дней -> "YYYY-MM-DD" (календарная арифметика, без часовых поясов). */
+export const addDaysToKey = (key: string, n: number): string =>
+  new Date(Date.parse(`${key}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+/** Понедельник недели, в которую входит день "YYYY-MM-DD". */
+export const weekStartKey = (key: string): string => {
+  const weekday = new Date(`${key}T00:00:00Z`).getUTCDay(); // 0 = вс
+  return addDaysToKey(key, weekday === 0 ? -6 : 1 - weekday);
+};
+
+export const isDayKey = (value: unknown): value is string =>
+  typeof value === "string" &&
+  /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+
+/**
+ * Широкий диапазон timestamp'ов для запроса в БД по календарным дням [fromKey; toKey]
+ * в любом часовом поясе. Результат нужно дофильтровать через toDayKey().
+ */
+export const dayKeyQueryRange = (fromKey: string, toKey: string) => ({
+  greater_than_equal: new Date(Date.parse(`${fromKey}T00:00:00Z`) - 86400000).toISOString(),
+  less_than: new Date(Date.parse(`${toKey}T00:00:00Z`) + 2 * 86400000).toISOString(),
+});

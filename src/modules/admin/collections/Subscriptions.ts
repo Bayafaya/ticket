@@ -34,11 +34,11 @@ export const SubscriptionsCollection: CollectionConfig = {
         const planId = relId(data.plan);
         const plan = planId
           ? await req.payload.findByID({
-              collection: "subscription-plans",
-              id: planId,
-              depth: 0,
-              req,
-            })
+            collection: "subscription-plans",
+            id: planId,
+            depth: 0,
+            req,
+          })
           : null;
 
         // Если не заполнено вручную — берём значения из типа абонемента
@@ -90,12 +90,12 @@ export const SubscriptionsCollection: CollectionConfig = {
         const studentId = relId(data.student);
         const student = studentId
           ? await req.payload.findByID({
-              collection: "students",
-              id: studentId,
-              depth: 0,
-              req,
-              context: { skipSubscriptionInfo: true },
-            })
+            collection: "students",
+            id: studentId,
+            depth: 0,
+            req,
+            context: { skipSubscriptionInfo: true },
+          })
           : null;
 
         data.title = `${student?.fullName ?? "—"} · ${data.sessionsTotal} зан. · ${formatDay(
@@ -208,13 +208,13 @@ export const SubscriptionsCollection: CollectionConfig = {
           ({ siblingData }) =>
             siblingData.startDate
               ? SUBSCRIPTION_STATUS_LABELS[
-                  getSubscriptionStatus({
-                    startDate: siblingData.startDate,
-                    endDate: siblingData.endDate,
-                    sessionsTotal: siblingData.sessionsTotal,
-                    sessionsUsed: siblingData.sessionsUsed,
-                  })
-                ]
+                getSubscriptionStatus({
+                  startDate: siblingData.startDate,
+                  endDate: siblingData.endDate,
+                  sessionsTotal: siblingData.sessionsTotal,
+                  sessionsUsed: siblingData.sessionsUsed,
+                })
+              ]
               : null,
         ],
       },

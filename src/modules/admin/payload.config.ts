@@ -8,8 +8,10 @@ import { buildConfig } from "payload";
 import sharp from "sharp";
 
 import { AttendancesCollection } from "./collections/Attendances";
+import { DistancesCollection } from "./collections/Distances";
 import { GroupsCollection } from "./collections/Groups";
 import { LessonsCollection } from "./collections/Lessons";
+import { ResultsCollection } from "./collections/Results";
 import { StudentsCollection } from "./collections/Students";
 import { SubscriptionPlansCollection } from "./collections/SubscriptionPlans";
 import { SubscriptionsCollection } from "./collections/Subscriptions";
@@ -39,6 +41,8 @@ export default buildConfig({
     SubscriptionsCollection,
     LessonsCollection,
     AttendancesCollection,
+    ResultsCollection,
+    DistancesCollection,
     SubscriptionPlansCollection,
     UsersCollection,
   ],

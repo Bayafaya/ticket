@@ -5,7 +5,6 @@ import typescriptEslint from "@typescript-eslint/eslint-plugin";
 import tsParser from "@typescript-eslint/parser";
 import jsdoc from "eslint-plugin-jsdoc";
 import importPlugin from "eslint-plugin-import";
-import i18next from "eslint-plugin-i18next";
 import nextPlugin from "@next/eslint-plugin-next";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -21,7 +20,6 @@ const eslintConfig = [
   },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
   jsdoc.configs["flat/recommended"],
-  i18next.configs["flat/recommended"],
   {
     files: ["**/*.{ts,tsx}"],
     languageOptions: {
@@ -37,23 +35,6 @@ const eslintConfig = [
       next: nextPlugin,
     },
     rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          name: "next/link",
-          message: "Please import from `@/i18n/navigation` instead.",
-        },
-        {
-          name: "next/navigation",
-          importNames: [
-            "redirect",
-            "permanentRedirect",
-            "useRouter",
-            "usePathname",
-          ],
-          message: "Please import from `@/i18n/navigation` instead.",
-        },
-      ],
       "@typescript-eslint/no-unused-vars": [
         "error",
         { argsIgnorePattern: "^_" },
@@ -72,6 +53,9 @@ const eslintConfig = [
       "react-hooks/exhaustive-deps": "error",
       "react-hooks/rules-of-hooks": "error",
       "jsdoc/require-jsdoc": "off",
+      // Типы и так в TypeScript — не требуем @param/@returns в JSDoc
+      "jsdoc/require-param": "off",
+      "jsdoc/require-returns": "off",
       "import/no-unresolved": "error",
       "import/newline-after-import": "error",
       "import/no-extraneous-dependencies": "error",

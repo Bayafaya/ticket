@@ -1,14 +1,6 @@
 import { APIError, type CollectionConfig } from "payload";
 
-export const WEEKDAY_OPTIONS = [
-  { label: "Понедельник", value: "mon" },
-  { label: "Вторник", value: "tue" },
-  { label: "Среда", value: "wed" },
-  { label: "Четверг", value: "thu" },
-  { label: "Пятница", value: "fri" },
-  { label: "Суббота", value: "sat" },
-  { label: "Воскресенье", value: "sun" },
-];
+import { WEEKDAY_OPTIONS } from "../lib/crm";
 
 export const GroupsCollection: CollectionConfig = {
   slug: "groups",
@@ -57,7 +49,7 @@ export const GroupsCollection: CollectionConfig = {
               name: "weekday",
               type: "select",
               label: "День недели",
-              options: WEEKDAY_OPTIONS,
+              options: WEEKDAY_OPTIONS.map(({ label, value }) => ({ label, value })),
               required: true,
             },
             {

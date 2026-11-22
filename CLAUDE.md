@@ -5,9 +5,14 @@
 
 ## Что это
 
-CRM для тренера: ученики, группы, абонементы (N занятий за M дней), отметка посещений
-со списанием занятий с абонемента. Сейчас проект — **только админка Payload CMS**;
-клиентская часть удалена и будет делаться позже отдельно.
+CRM для тренера по плаванию: ученики, группы, абонементы (N занятий за M дней), отметка посещений
+со списанием занятий с абонемента, результаты на дистанциях и их динамика.
+
+Две части в одном Next.js-приложении:
+
+- **Админка** (`/admin`) — Payload CMS, для тренера.
+- **Кабинет ученика** (`/s/<token>`) — публичная страница по личной ссылке, **mobile-first**
+  (ученики и родители открывают её с телефона; десктоп не приоритет). Только чтение.
 
 Исторически репозиторий был сервисом продажи билетов в кино (`new-levante-yandex`,
 коллекции `movies`/`orders`) — эта логика полностью удалена, не возвращай её.
@@ -23,7 +28,7 @@ CRM для тренера: ученики, группы, абонементы (N
 
 ```bash
 docker compose up -d main-db     # Postgres на localhost:5432 (postgres/postgres)
-yarn dev                         # http://localhost:3000 → редирект на /admin
+yarn dev                         # http://localhost:3000 → редирект на /admin; кабинет: /s/<token>
 yarn generate:types              # перегенерировать src/modules/admin/payload-types.ts
 yarn generate:importmap          # после добавления кастомных React-компонентов в админку
 yarn build                       # production-сборка (output: standalone)
@@ -39,6 +44,15 @@ npx tsc --noEmit                 # проверка типов (см. «Изве
 ```
 src/
   app/(payload)/              # сгенерировано Payload — не редактировать руками (кроме custom.scss)
+  app/(cabinet)/              # кабинет ученика — отдельный root layout (свои <html>/<body>)
+    layout.tsx, cabinet.css   # глобальные стили кабинета, классы с префиксом cab-
+    s/[token]/page.tsx        # страница кабинета (?w=YYYY-MM-DD — неделя тренировок); not-found.tsx — «Ссылка не работает»
+    s/[token]/day/[date]/     # план тренировки на день (date = YYYY-MM-DD)
+  modules/cabinet/
+    getCabinet.ts             # getStudentByToken + загрузка данных кабинета (server-only, Local API)
+    getTrainings.ts           # неделя тренировок и план на день для групп ученика
+    format.ts                 # склонения, короткие даты для телефона
+    ui/*Section.tsx           # секции: абонемент, результаты, расписание, посещения
   modules/admin/
     payload.config.ts         # конфиг Payload (алиас @payload-config)
     payload-types.ts          # СГЕНЕРИРОВАННЫЕ типы — не редактировать, запускать yarn generate:types
@@ -47,10 +61,19 @@ src/
       Groups.ts               # группы и расписание (нельзя удалить группу с занятиями)
       SubscriptionPlans.ts    # шаблоны абонементов (кол-во занятий + срок в днях)
       Subscriptions.ts        # абонементы учеников (автозаполнение из шаблона, статус)
-      Lessons.ts              # занятия: группа + дата + отмеченные ученики → посещения
+      Lessons.ts              # занятия: группа + дата, план тренировки (richText) + отмеченные ученики → посещения
       Attendances.ts          # журнал посещений (служебный, только чтение в UI)
+      Distances.ts            # справочник дистанций (метры + стиль), уникальная пара
+      Results.ts              # время ученика на дистанции (+ виртуальное «К прошлому»)
       Users.ts                # тренеры/админы (auth-коллекция)
+    components/
+      StudentProgress.tsx     # серверный компонент «Динамика» на вкладке «Результаты» ученика
+      StudentAccessLink.tsx   # клиентский компонент поля accessToken: копировать/перевыпустить ссылку
     lib/crm.ts                # общая бизнес-логика: даты, статусы, подбор и пересчёт абонемента
+    lib/swim.ts               # стили плавания, парсинг/форматирование времени заплыва
+    lib/progress.tsx          # серии результатов (buildResultSeries) и Sparkline — общие для админки и кабинета
+    lib/accessToken.ts        # генерация/проверка токена личной ссылки (работает в Node и браузере)
+    lib/richText.ts           # lexicalHasContent — пустой ли Lexical-документ
 next.config.ts                # withPayload, редирект / → /admin
 docker-compose.yml            # Postgres + MinIO (MinIO сейчас не используется)
 docker/{dev,prod}/Dockerfile  # образы для деплоя
@@ -77,6 +100,51 @@ docker/{dev,prod}/Dockerfile  # образы для деплоя
 Источник истины для «использовано занятий» — журнал `attendances`. Никогда не меняй
 `sessionsUsed` напрямую, только через `recountSubscription`.
 
+Результаты заплывов:
+
+- Время вводится строкой (`32.15`, `1:05.32`), `Results.beforeChange` разбирает его через
+  `parseSwimTime`, нормализует `time` и пишет `timeMs` (мс) — **сравнивать и сортировать только
+  по `timeMs`**, меньше = лучше.
+- Результаты сравниваются только внутри серии «ученик + дистанция + бассейн (25/50 м)».
+- `StudentProgress` — серверный React-компонент (`type: "ui"` поле), получает `payload`, `id`, `req`
+  из пропсов Payload. Путь компонента задаётся относительно `src/modules/admin`
+  (`"/components/StudentProgress#StudentProgress"`); после добавления/переименования компонентов —
+  `yarn generate:importmap`. Стили — inline с CSS-переменными темы Payload (`--theme-elevation-*`,
+  `--theme-success-500`, `--theme-error-500`), чтобы работала тёмная тема.
+
+## Планы тренировок
+
+- План живёт в **занятии** (`lessons.plan`, Lexical richText без upload/relationship/blocks) +
+  `lessons.volume` (метры). Тренер может создать занятие заранее только с планом, а отметить
+  пришедших позже в нём же.
+- **Одно занятие на группу в день** — проверяется в `Lessons.beforeChange` (иначе план и отметки
+  разъедутся по разным записям).
+- `lessons.hasPlan` вычисляется в `beforeChange` через `lexicalHasContent` и хранится в БД — по нему
+  фильтруются дни с планом в кабинете. Не выставляй его вручную.
+- Запросы «по календарному дню» к БД: `date: dayKeyQueryRange(from, to)` (широкий диапазон) +
+  дофильтровка `toDayKey(...)`. Ключи дней (`YYYY-MM-DD`) форматируй через `formatDayKey` из
+  `modules/cabinet/format.ts` (UTC-полдень, без сдвига поясов), а не через `new Date(key)`.
+- В кабинете план рендерится `RichText` из `@payloadcms/richtext-lexical/react` (серверно, без JS),
+  стили — `.cab-plan` в `cabinet.css`. Ученик видит планы только своих групп.
+
+## Кабинет ученика
+
+- Доступ — по секретному токену в URL (`students.accessToken`, 32 символа base64url). Токен
+  создаётся в `Students.beforeChange`, если его нет; тренер копирует или перевыпускает ссылку в
+  сайдбаре карточки ученика (перевыпуск меняет значение в форме, ссылка начинает работать после «Сохранить»).
+- Страница — серверный компонент, данные берутся через Local API (`overrideAccess` по умолчанию),
+  REST/GraphQL API для анонимов закрыт (коллекции требуют авторизации). Поле `accessToken`
+  дополнительно закрыто на чтение без `req.user`.
+- **В кабинет попадает только то, что явно выбрано в `getCabinet`.** Не передавай в UI целые
+  документы: заметки тренера (`notes`) и служебные поля ученику не показываются.
+- Для `/s/*` в `next.config.ts` заданы `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`,
+  `Cache-Control: private, no-store`.
+- Вёрстка mobile-first: одна колонка `max-width: 480px`, крупные цифры, липкая навигация по
+  разделам, `env(safe-area-inset-*)`, светлая/тёмная тема через `prefers-color-scheme`.
+  Обычный CSS (`cabinet.css`), без UI-библиотек. Новые стили — через CSS-переменные из `:root`.
+- `accessToken` намеренно **не** `unique` (только `index`): добавление unique-ограничения на таблицу
+  с данными заставляет Drizzle push предлагать TRUNCATE таблицы.
+
 ## Правила и подводные камни Payload
 
 - **В `beforeChange` при update приходят только изменённые поля.** Для вычислений
@@ -97,7 +165,8 @@ docker/{dev,prod}/Dockerfile  # образы для деплоя
 - У relationship с `filterOptions` Payload валидирует значение на сервере; для `lessons.attendees`
   валидация намеренно отключена (`validate: () => true`), чтобы старые занятия сохранялись,
   даже если ученик ушёл из группы.
-- Виртуальные поля (`virtual: true`: `status`, `sessionsLeft`, `currentSubscription`)
+- Вкладки (`type: "tabs"`) без `name` — чисто визуальные, на схему БД не влияют.
+- Виртуальные поля (`virtual: true`: `status`, `sessionsLeft`, `currentSubscription`, `results.change`)
   не хранятся в БД — по ним **нельзя фильтровать и сортировать**.
 - `Students.currentSubscription` делает запрос на каждого ученика (N+1). Чтобы не тянуть
   его при служебном чтении ученика из хуков, передавай `context: { skipSubscriptionInfo: true }`.
@@ -129,16 +198,18 @@ docker/{dev,prod}/Dockerfile  # образы для деплоя
 
 - `yarn lint:type` используется в CI (`delivery.yml`) и в `.husky/pre-commit`, но **скрипта нет**
   в `package.json` — CI и pre-commit падают. Нужно добавить `"lint:type": "tsc --noEmit"`.
-- В `package.json` остались зависимости удалённой клиентской части (antd, antd-mobile,
-  next-intl, react-query, zustand, axios, lodash, dayjs, …) и в ESLint — правила под next-intl
-  (`no-restricted-imports` на `@/i18n/navigation`, `eslint-plugin-i18next`). Чистить вместе
-  с началом новой клиентской части.
+- В `package.json` остались неиспользуемые зависимости старого клиента (antd, antd-mobile,
+  next-intl, react-query, zustand, axios, lodash, dayjs, eslint-plugin-i18next, …) — можно удалить.
+- ESLint: `max-lines` (200) — только предупреждение. `jsdoc/require-param` и `require-returns`
+  выключены: их автофикс вставлял пустые `@param root0` в код.
 - `jest.config.ts` настроен под jsdom/next-intl; тестов сейчас нет.
 - Деплой (`delivery.yml`): prod-образ собирается с `.env.production.sample`, где нет
   `DATABASE_URI`/`PAYLOAD_SECRET`, а `docker run` их не передаёт. Скрипт деплоя делает
   `docker system prune -af --volumes` на сервере — **не размещай Postgres в docker volume на
   этом же хосте**, данные будут удалены.
 - MinIO в `docker-compose.yml` не используется (загрузки файлов сейчас нет).
+- `yarn payload run <script.ts>` на Windows + Node 24 падает (tsx не грузит `node:crypto`). Для
+  разовых скриптов с Local API используй временный dev-only route handler и удаляй его после.
 - `.next/types` может содержать устаревшие типы удалённых страниц — при ошибках `tsc` из `.next/`
   удали папку `.next` при остановленном dev-сервере.
 

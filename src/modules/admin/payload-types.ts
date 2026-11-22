@@ -72,6 +72,8 @@ export interface Config {
     subscriptions: Subscription;
     lessons: Lesson;
     attendances: Attendance;
+    results: Result;
+    distances: Distance;
     'subscription-plans': SubscriptionPlan;
     users: User;
     'payload-kv': PayloadKv;
@@ -83,6 +85,7 @@ export interface Config {
     students: {
       subscriptions: 'subscriptions';
       attendances: 'attendances';
+      results: 'results';
     };
     groups: {
       students: 'students';
@@ -101,6 +104,8 @@ export interface Config {
     subscriptions: SubscriptionsSelect<false> | SubscriptionsSelect<true>;
     lessons: LessonsSelect<false> | LessonsSelect<true>;
     attendances: AttendancesSelect<false> | AttendancesSelect<true>;
+    results: ResultsSelect<false> | ResultsSelect<true>;
+    distances: DistancesSelect<false> | DistancesSelect<true>;
     'subscription-plans': SubscriptionPlansSelect<false> | SubscriptionPlansSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -149,6 +154,8 @@ export interface UserAuthOperations {
 export interface Student {
   id: number;
   currentSubscription?: string | null;
+  isActive?: boolean | null;
+  accessToken?: string | null;
   fullName: string;
   birthDate?: string | null;
   phone?: string | null;
@@ -156,7 +163,6 @@ export interface Student {
   parentPhone?: string | null;
   groups?: (number | Group)[] | null;
   notes?: string | null;
-  isActive?: boolean | null;
   subscriptions?: {
     docs?: (number | Subscription)[];
     hasNextPage?: boolean;
@@ -164,6 +170,11 @@ export interface Student {
   };
   attendances?: {
     docs?: (number | Attendance)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  results?: {
+    docs?: (number | Result)[];
     hasNextPage?: boolean;
     totalDocs?: number;
   };
@@ -200,7 +211,7 @@ export interface Group {
   createdAt: string;
 }
 /**
- * Выберите группу и дату, отметьте пришедших учеников — занятие спишется с их абонементов.
+ * Группа + дата. План тренировки можно написать заранее — ученики увидят его в кабинете. Пришедших отметьте во вкладке «Посещаемость» — у них спишется занятие с абонемента.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "lessons".
@@ -210,11 +221,31 @@ export interface Lesson {
   title?: string | null;
   group: number | Group;
   date: string;
+  hasPlan?: boolean | null;
+  /**
+   * Ученики их не видят
+   */
+  notes?: string | null;
+  plan?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  volume?: number | null;
   /**
    * Показываются ученики выбранной группы. У каждого отмеченного спишется одно занятие.
    */
   attendees?: (number | Student)[] | null;
-  notes?: string | null;
   attendances?: {
     docs?: (number | Attendance)[];
     hasNextPage?: boolean;
@@ -280,6 +311,46 @@ export interface SubscriptionPlan {
   name: string;
   sessionsCount: number;
   durationDays: number;
+  isActive?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Время ученика на дистанции. Динамика по каждой дистанции — в карточке ученика, вкладка «Результаты».
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "results".
+ */
+export interface Result {
+  id: number;
+  title?: string | null;
+  student: number | Student;
+  distance: number | Distance;
+  date: string;
+  /**
+   * мин:сек.сотые или сек.сотые
+   */
+  time: string;
+  pool: '25' | '50';
+  kind: 'training' | 'competition';
+  timeMs?: number | null;
+  change?: string | null;
+  notes?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "distances".
+ */
+export interface Distance {
+  id: number;
+  /**
+   * Заполняется автоматически, например «100 м в/с»
+   */
+  name?: string | null;
+  length: number;
+  stroke: 'freestyle' | 'backstroke' | 'breaststroke' | 'butterfly' | 'medley';
   isActive?: boolean | null;
   updatedAt: string;
   createdAt: string;
@@ -355,6 +426,14 @@ export interface PayloadLockedDocument {
         value: number | Attendance;
       } | null)
     | ({
+        relationTo: 'results';
+        value: number | Result;
+      } | null)
+    | ({
+        relationTo: 'distances';
+        value: number | Distance;
+      } | null)
+    | ({
         relationTo: 'subscription-plans';
         value: number | SubscriptionPlan;
       } | null)
@@ -410,6 +489,8 @@ export interface PayloadMigration {
  */
 export interface StudentsSelect<T extends boolean = true> {
   currentSubscription?: T;
+  isActive?: T;
+  accessToken?: T;
   fullName?: T;
   birthDate?: T;
   phone?: T;
@@ -417,9 +498,9 @@ export interface StudentsSelect<T extends boolean = true> {
   parentPhone?: T;
   groups?: T;
   notes?: T;
-  isActive?: T;
   subscriptions?: T;
   attendances?: T;
+  results?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -470,8 +551,11 @@ export interface LessonsSelect<T extends boolean = true> {
   title?: T;
   group?: T;
   date?: T;
-  attendees?: T;
+  hasPlan?: T;
   notes?: T;
+  plan?: T;
+  volume?: T;
+  attendees?: T;
   attendances?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -486,6 +570,36 @@ export interface AttendancesSelect<T extends boolean = true> {
   group?: T;
   lesson?: T;
   subscription?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "results_select".
+ */
+export interface ResultsSelect<T extends boolean = true> {
+  title?: T;
+  student?: T;
+  distance?: T;
+  date?: T;
+  time?: T;
+  pool?: T;
+  kind?: T;
+  timeMs?: T;
+  change?: T;
+  notes?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "distances_select".
+ */
+export interface DistancesSelect<T extends boolean = true> {
+  name?: T;
+  length?: T;
+  stroke?: T;
+  isActive?: T;
   updatedAt?: T;
   createdAt?: T;
 }

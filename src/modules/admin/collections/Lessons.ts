@@ -1,11 +1,14 @@
+import { lexicalEditor } from "@payloadcms/richtext-lexical";
 import { APIError, type CollectionConfig } from "payload";
 
 import {
+  dayKeyQueryRange,
   findAvailableSubscription,
   formatDay,
   relId,
   toDayKey,
 } from "../lib/crm";
+import { lexicalHasContent } from "../lib/richText";
 
 type Rel = number | string | { id: number | string } | null | undefined;
 
@@ -25,9 +28,10 @@ export const LessonsCollection: CollectionConfig = {
   admin: {
     useAsTitle: "title",
     group: "CRM",
-    defaultColumns: ["date", "group", "attendees"],
+    defaultColumns: ["date", "group", "hasPlan", "attendees"],
     description:
-      "Выберите группу и дату, отметьте пришедших учеников — занятие спишется с их абонементов.",
+      "Группа + дата. План тренировки можно написать заранее — ученики увидят его в кабинете. " +
+      "Пришедших отметьте во вкладке «Посещаемость» — у них спишется занятие с абонемента.",
   },
   defaultSort: "-date",
   hooks: {
@@ -38,12 +42,39 @@ export const LessonsCollection: CollectionConfig = {
         const groupId = relId(data.group);
         const group = groupId
           ? await req.payload.findByID({
-              collection: "groups",
-              id: groupId,
-              depth: 0,
-              req,
-            })
+            collection: "groups",
+            id: groupId,
+            depth: 0,
+            req,
+          })
           : null;
+
+        // Одно занятие на группу в день: план и отметки должны быть в одной записи
+        if (groupId !== null && data.date) {
+          const day = toDayKey(data.date);
+          const { docs: sameGroup } = await req.payload.find({
+            collection: "lessons",
+            where: {
+              group: { equals: groupId },
+              date: dayKeyQueryRange(day, day),
+              ...(originalDoc?.id ? { id: { not_equals: originalDoc.id } } : {}),
+            },
+            depth: 0,
+            pagination: false,
+            select: { date: true },
+            req,
+          });
+          if (sameGroup.some((l) => toDayKey(l.date) === day)) {
+            throw new APIError(
+              `У группы «${group?.name ?? ""}» уже есть занятие на ${formatDay(
+                data.date,
+              )}. Откройте его в списке занятий.`,
+              400,
+              null,
+              true,
+            );
+          }
+        }
 
         const attendees = uniqueIds(data.attendees);
 
@@ -91,6 +122,7 @@ export const LessonsCollection: CollectionConfig = {
         return {
           ...incoming,
           title: `${group?.name ?? "—"} · ${formatDay(data.date)}`,
+          hasPlan: lexicalHasContent(data.plan),
           ...(incoming.attendees !== undefined ? { attendees } : {}),
         };
       },
@@ -200,35 +232,81 @@ export const LessonsCollection: CollectionConfig = {
       ],
     },
     {
-      name: "attendees",
-      type: "relationship",
-      label: "Пришли",
-      relationTo: "students",
-      hasMany: true,
-      admin: {
-        description:
-          "Показываются ученики выбранной группы. У каждого отмеченного спишется одно занятие.",
-      },
-      filterOptions: ({ data }) => {
-        const groupId = relId(data?.group);
-        return groupId ? { groups: { in: [groupId] } } : false;
-      },
-      // Не валидируем по filterOptions: ученик мог позже уйти из группы,
-      // а старое занятие должно сохраняться без ошибок.
-      validate: () => true,
+      name: "hasPlan",
+      type: "checkbox",
+      label: "Есть план",
+      defaultValue: false,
+      index: true,
+      admin: { readOnly: true, position: "sidebar" },
     },
     {
       name: "notes",
       type: "textarea",
-      label: "Заметки",
+      label: "Заметки тренера",
+      admin: {
+        position: "sidebar",
+        description: "Ученики их не видят",
+      },
     },
     {
-      name: "attendances",
-      type: "join",
-      label: "Списания с абонементов",
-      collection: "attendances",
-      on: "lesson",
-      admin: { defaultColumns: ["student", "subscription"] },
+      type: "tabs",
+      tabs: [
+        {
+          label: "План тренировки",
+          description: "Ученики группы увидят план в личном кабинете, нажав на этот день.",
+          fields: [
+            {
+              name: "plan",
+              type: "richText",
+              label: "План",
+              editor: lexicalEditor({
+                features: ({ defaultFeatures }) =>
+                  defaultFeatures.filter(
+                    (f) => !["upload", "relationship", "blocks", "inlineBlocks"].includes(f.key),
+                  ),
+              }),
+            },
+            {
+              name: "volume",
+              type: "number",
+              label: "Общий объём, м",
+              min: 0,
+              admin: { placeholder: "2400", width: "50%" },
+            },
+          ],
+        },
+        {
+          label: "Посещаемость",
+          fields: [
+            {
+              name: "attendees",
+              type: "relationship",
+              label: "Пришли",
+              relationTo: "students",
+              hasMany: true,
+              admin: {
+                description:
+                  "Показываются ученики выбранной группы. У каждого отмеченного спишется одно занятие.",
+              },
+              filterOptions: ({ data }) => {
+                const groupId = relId(data?.group);
+                return groupId ? { groups: { in: [groupId] } } : false;
+              },
+              // Не валидируем по filterOptions: ученик мог позже уйти из группы,
+              // а старое занятие должно сохраняться без ошибок.
+              validate: () => true,
+            },
+            {
+              name: "attendances",
+              type: "join",
+              label: "Списания с абонементов",
+              collection: "attendances",
+              on: "lesson",
+              admin: { defaultColumns: ["student", "subscription"] },
+            },
+          ],
+        },
+      ],
     },
   ],
 };

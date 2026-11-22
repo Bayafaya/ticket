@@ -1,5 +1,6 @@
 import type { CollectionConfig } from "payload";
 
+import { generateAccessToken, isValidAccessToken } from "../lib/accessToken";
 import { formatDay, getSubscriptionStatus, toDayKey } from "../lib/crm";
 
 export const StudentsCollection: CollectionConfig = {
@@ -19,9 +20,19 @@ export const StudentsCollection: CollectionConfig = {
   },
   defaultSort: "fullName",
   hooks: {
+    beforeChange: [
+      ({ data, originalDoc }) => {
+        // У каждого ученика должна быть личная ссылка на кабинет
+        const token = data.accessToken ?? originalDoc?.accessToken;
+        if (!isValidAccessToken(token)) {
+          data.accessToken = generateAccessToken();
+        }
+        return data;
+      },
+    ],
     beforeDelete: [
       async ({ id, req }) => {
-        // Сначала посещения (пересчитают абонементы), затем сами абонементы
+        // Сначала посещения (пересчитают абонементы), затем абонементы и результаты
         await req.payload.delete({
           collection: "attendances",
           where: { student: { equals: id } },
@@ -29,6 +40,11 @@ export const StudentsCollection: CollectionConfig = {
         });
         await req.payload.delete({
           collection: "subscriptions",
+          where: { student: { equals: id } },
+          req,
+        });
+        await req.payload.delete({
+          collection: "results",
           where: { student: { equals: id } },
           req,
         });
@@ -77,46 +93,6 @@ export const StudentsCollection: CollectionConfig = {
         ],
       },
     },
-
-    {
-      type: "row",
-      fields: [
-        {
-          name: "fullName",
-          type: "text",
-          label: "ФИО",
-          required: true,
-        },
-        {
-          name: "birthDate",
-          type: "date",
-          label: "Дата рождения",
-          admin: {
-            date: { pickerAppearance: "dayOnly", displayFormat: "dd.MM.yyyy" },
-          },
-        },
-      ],
-    },
-    {
-      type: "row",
-      fields: [
-        { name: "phone", type: "text", label: "Телефон" },
-        { name: "parentName", type: "text", label: "Родитель" },
-        { name: "parentPhone", type: "text", label: "Телефон родителя" },
-      ],
-    },
-    {
-      name: "groups",
-      type: "relationship",
-      label: "Группы",
-      relationTo: "groups",
-      hasMany: true,
-    },
-    {
-      name: "notes",
-      type: "textarea",
-      label: "Заметки",
-    },
     {
       name: "isActive",
       type: "checkbox",
@@ -125,30 +101,129 @@ export const StudentsCollection: CollectionConfig = {
       admin: { position: "sidebar" },
     },
     {
-      name: "subscriptions",
-      type: "join",
-      label: "Абонементы",
-      collection: "subscriptions",
-      on: "student",
-      defaultSort: "-startDate",
+      // Секрет личной ссылки /s/<token>. Не unique: добавление unique-ограничения
+      // на таблицу с данными заставляет Drizzle push предлагать TRUNCATE.
+      name: "accessToken",
+      type: "text",
+      label: "Ссылка для ученика",
+      index: true,
+      access: { read: ({ req }) => Boolean(req.user) },
+      validate: (value: string | null | undefined) =>
+        !value || isValidAccessToken(value) ? true : "Некорректный токен",
       admin: {
-        defaultColumns: [
-          "startDate",
-          "endDate",
-          "sessionsTotal",
-          "sessionsUsed",
-          "status",
-        ],
+        position: "sidebar",
+        components: {
+          Field: "/components/StudentAccessLink#StudentAccessLink",
+        },
       },
     },
     {
-      name: "attendances",
-      type: "join",
-      label: "Посещения",
-      collection: "attendances",
-      on: "student",
-      defaultSort: "-date",
-      admin: { defaultColumns: ["date", "group", "subscription"] },
+      type: "tabs",
+      tabs: [
+        {
+          label: "Основное",
+          fields: [
+            {
+              type: "row",
+              fields: [
+                {
+                  name: "fullName",
+                  type: "text",
+                  label: "ФИО",
+                  required: true,
+                },
+                {
+                  name: "birthDate",
+                  type: "date",
+                  label: "Дата рождения",
+                  admin: {
+                    date: {
+                      pickerAppearance: "dayOnly",
+                      displayFormat: "dd.MM.yyyy",
+                    },
+                  },
+                },
+              ],
+            },
+            {
+              type: "row",
+              fields: [
+                { name: "phone", type: "text", label: "Телефон" },
+                { name: "parentName", type: "text", label: "Родитель" },
+                { name: "parentPhone", type: "text", label: "Телефон родителя" },
+              ],
+            },
+            {
+              name: "groups",
+              type: "relationship",
+              label: "Группы",
+              relationTo: "groups",
+              hasMany: true,
+            },
+            {
+              name: "notes",
+              type: "textarea",
+              label: "Заметки",
+            },
+          ],
+        },
+        {
+          label: "Абонементы и посещения",
+          fields: [
+            {
+              name: "subscriptions",
+              type: "join",
+              label: "Абонементы",
+              collection: "subscriptions",
+              on: "student",
+              defaultSort: "-startDate",
+              admin: {
+                defaultColumns: [
+                  "startDate",
+                  "endDate",
+                  "sessionsTotal",
+                  "sessionsUsed",
+                  "status",
+                ],
+              },
+            },
+            {
+              name: "attendances",
+              type: "join",
+              label: "Посещения",
+              collection: "attendances",
+              on: "student",
+              defaultSort: "-date",
+              admin: { defaultColumns: ["date", "group", "subscription"] },
+            },
+          ],
+        },
+        {
+          label: "Результаты",
+          fields: [
+            {
+              name: "progress",
+              type: "ui",
+              admin: {
+                components: {
+                  Field: "/components/StudentProgress#StudentProgress",
+                },
+              },
+            },
+            {
+              name: "results",
+              type: "join",
+              label: "Все результаты",
+              collection: "results",
+              on: "student",
+              defaultSort: "-date",
+              admin: {
+                defaultColumns: ["date", "distance", "time", "pool", "kind", "change"],
+              },
+            },
+          ],
+        },
+      ],
     },
   ],
 };

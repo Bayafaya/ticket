@@ -1,0 +1,549 @@
+/* Кабинет ученика: mobile-first, одна колонка. */
+
+:root {
+  --bg: #f2f5f9;
+  --card: #ffffff;
+  --text: #14202e;
+  --muted: #6b7a8c;
+  --line: #e3e9f0;
+  --accent: #0a84d6;
+  --accent-soft: #e3f2fc;
+  --good: #1f9d55;
+  --good-soft: #e3f6ec;
+  --bad: #d14343;
+  --bad-soft: #fcebeb;
+  --warn: #b26a00;
+  --warn-soft: #fff4e0;
+  --radius: 16px;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e141b;
+    --card: #17202a;
+    --text: #e8eef5;
+    --muted: #8c9aab;
+    --line: #26323f;
+    --accent: #3aa6f0;
+    --accent-soft: #15324a;
+    --good: #3cc27a;
+    --good-soft: #143325;
+    --bad: #f06b6b;
+    --bad-soft: #3a1c1c;
+    --warn: #f0ad3c;
+    --warn-soft: #3a2c12;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.cab {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px 16px calc(32px + env(safe-area-inset-bottom));
+}
+
+/* Шапка */
+.cab-header {
+  padding: 12px 4px 20px;
+}
+.cab-eyebrow {
+  font-size: 13px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.cab-name {
+  margin: 4px 0 10px;
+  font-size: 26px;
+  line-height: 1.15;
+  font-weight: 700;
+}
+.cab-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cab-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Навигация по разделам */
+.cab-nav {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  gap: 6px;
+  margin: 0 -16px 12px;
+  padding: 8px 16px;
+  overflow-x: auto;
+  background: var(--bg);
+  scrollbar-width: none;
+}
+.cab-nav::-webkit-scrollbar {
+  display: none;
+}
+.cab-nav a {
+  flex: none;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid var(--line);
+}
+
+/* Карточки */
+.cab-card {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 18px 16px;
+  margin-bottom: 12px;
+  scroll-margin-top: 60px;
+}
+.cab-card h2 {
+  margin: 0 0 14px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.cab-muted {
+  color: var(--muted);
+  font-size: 14px;
+}
+.cab-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+/* Абонемент */
+.cab-big {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.cab-big-num {
+  font-size: 48px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.cab-big-label {
+  font-size: 16px;
+  color: var(--muted);
+}
+.cab-progress {
+  height: 10px;
+  margin: 14px 0 10px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.cab-progress > div {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.cab-alert {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.cab-alert--warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.cab-alert--bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.cab-alert--info {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Списки */
+.cab-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cab-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+.cab-list li:first-child {
+  border-top: 0;
+}
+.cab-list .cab-right {
+  text-align: right;
+  flex: none;
+}
+
+details.cab-details {
+  margin-top: 12px;
+}
+details.cab-details > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 10px 0 4px;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+}
+details.cab-details > summary::-webkit-details-marker {
+  display: none;
+}
+details.cab-details > summary::after {
+  content: " ›";
+}
+details.cab-details[open] > summary::after {
+  content: " ˅";
+}
+
+/* Расписание */
+.cab-group + .cab-group {
+  margin-top: 16px;
+}
+.cab-group-name {
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.cab-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cab-slot {
+  min-width: 64px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--bg);
+  text-align: center;
+}
+.cab-slot b {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.cab-slot span {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+/* Результаты */
+.cab-series {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.cab-series:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+.cab-series-title {
+  font-weight: 700;
+}
+.cab-series-title small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.cab-time {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 2px;
+}
+.cab-time b {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.cab-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.cab-badge--good {
+  background: var(--good-soft);
+  color: var(--good);
+}
+.cab-badge--bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.cab-good {
+  color: var(--good);
+  font-weight: 700;
+}
+.cab-bad {
+  color: var(--bad);
+  font-weight: 700;
+}
+.cab-spark {
+  margin: 10px 0 4px;
+}
+.cab-spark svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.cab-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Посещения */
+.cab-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.cab-stat {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+.cab-stat b {
+  display: block;
+  font-size: 26px;
+  font-weight: 800;
+}
+.cab-stat span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.cab-footer {
+  margin-top: 20px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Страница "ссылка не найдена" */
+.cab-notfound {
+  min-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+}
+.cab-notfound h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+/* Общие мелочи */
+.cab-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.cab-card-head h2 {
+  margin: 0;
+}
+.cab-link {
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.cab-capitalize::first-letter {
+  text-transform: uppercase;
+}
+
+/* Тренировки: неделя */
+.cab-weeknav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+.cab-weeknav a {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 24px;
+  text-decoration: none;
+}
+.cab-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.cab-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 64px;
+  padding: 8px 0 6px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  color: var(--muted);
+  text-decoration: none;
+}
+.cab-day small {
+  font-size: 12px;
+}
+.cab-day b {
+  font-size: 18px;
+  color: var(--text);
+}
+.cab-day i {
+  height: 14px;
+  font-style: normal;
+  font-size: 12px;
+  line-height: 14px;
+}
+.cab-day--scheduled i {
+  color: var(--muted);
+}
+.cab-day--plan {
+  background: var(--accent-soft);
+}
+.cab-day--plan b,
+.cab-day--plan i {
+  color: var(--accent);
+}
+.cab-day--plan:active {
+  transform: scale(0.96);
+}
+.cab-day--today {
+  border-color: var(--accent);
+}
+
+.cab-list--links li {
+  padding: 0;
+}
+.cab-list--links a {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  color: inherit;
+  text-decoration: none;
+}
+.cab-chevron {
+  color: var(--muted);
+  font-size: 22px;
+}
+
+/* Страница дня */
+.cab-back a {
+  display: inline-block;
+  padding: 10px 4px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.cab-daynav {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+}
+.cab-daynav a {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* Текст плана (Lexical) */
+.cab-plan {
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.cab-plan > :first-child {
+  margin-top: 0;
+}
+.cab-plan > :last-child {
+  margin-bottom: 0;
+}
+.cab-plan p {
+  margin: 0 0 10px;
+}
+.cab-plan h1,
+.cab-plan h2,
+.cab-plan h3,
+.cab-plan h4 {
+  margin: 18px 0 8px;
+  font-size: 17px;
+  line-height: 1.3;
+}
+.cab-plan ul,
+.cab-plan ol {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+.cab-plan li {
+  margin: 4px 0;
+}
+.cab-plan li[role="checkbox"] {
+  list-style: none;
+}
+.cab-plan blockquote {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--bg);
+  border-radius: 0 8px 8px 0;
+}
+.cab-plan hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 14px 0;
+}
+.cab-plan a {
+  color: var(--accent);
+}
