@@ -3,12 +3,16 @@ import { fileURLToPath } from "url";
 
 import { postgresAdapter } from "@payloadcms/db-postgres";
 import { lexicalEditor } from "@payloadcms/richtext-lexical";
+import { ru } from "@payloadcms/translations/languages/ru";
 import { buildConfig } from "payload";
 import sharp from "sharp";
 
-import { MediaCollection } from "./collections/Media";
-import { MoviesCollection } from "./collections/Movie";
-import { OrdersCollection } from "./collections/Orders";
+import { AttendancesCollection } from "./collections/Attendances";
+import { GroupsCollection } from "./collections/Groups";
+import { LessonsCollection } from "./collections/Lessons";
+import { StudentsCollection } from "./collections/Students";
+import { SubscriptionPlansCollection } from "./collections/SubscriptionPlans";
+import { SubscriptionsCollection } from "./collections/Subscriptions";
 import { UsersCollection } from "./collections/Users";
 
 const filename = fileURLToPath(import.meta.url);
@@ -20,13 +24,23 @@ export default buildConfig({
     importMap: {
       baseDir: path.resolve(dirname),
     },
+    meta: {
+      titleSuffix: " — CRM тренера",
+    },
+    dateFormat: "dd.MM.yyyy",
+  },
+  i18n: {
+    supportedLanguages: { ru },
+    fallbackLanguage: "ru",
   },
   collections: [
+    StudentsCollection,
+    GroupsCollection,
+    SubscriptionsCollection,
+    LessonsCollection,
+    AttendancesCollection,
+    SubscriptionPlansCollection,
     UsersCollection,
-    MediaCollection,
-    MoviesCollection,
-    //@ts-expect-error bug from payload
-    OrdersCollection,
   ],
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || "",

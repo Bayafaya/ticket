@@ -67,21 +67,42 @@ export interface Config {
   };
   blocks: {};
   collections: {
+    students: Student;
+    groups: Group;
+    subscriptions: Subscription;
+    lessons: Lesson;
+    attendances: Attendance;
+    'subscription-plans': SubscriptionPlan;
     users: User;
-    media: Media;
-    movies: Movie;
-    orders: Order;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
     'payload-migrations': PayloadMigration;
   };
-  collectionsJoins: {};
+  collectionsJoins: {
+    students: {
+      subscriptions: 'subscriptions';
+      attendances: 'attendances';
+    };
+    groups: {
+      students: 'students';
+      lessons: 'lessons';
+    };
+    subscriptions: {
+      attendances: 'attendances';
+    };
+    lessons: {
+      attendances: 'attendances';
+    };
+  };
   collectionsSelect: {
+    students: StudentsSelect<false> | StudentsSelect<true>;
+    groups: GroupsSelect<false> | GroupsSelect<true>;
+    subscriptions: SubscriptionsSelect<false> | SubscriptionsSelect<true>;
+    lessons: LessonsSelect<false> | LessonsSelect<true>;
+    attendances: AttendancesSelect<false> | AttendancesSelect<true>;
+    'subscription-plans': SubscriptionPlansSelect<false> | SubscriptionPlansSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
-    media: MediaSelect<false> | MediaSelect<true>;
-    movies: MoviesSelect<false> | MoviesSelect<true>;
-    orders: OrdersSelect<false> | OrdersSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -123,10 +144,153 @@ export interface UserAuthOperations {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "students".
+ */
+export interface Student {
+  id: number;
+  currentSubscription?: string | null;
+  fullName: string;
+  birthDate?: string | null;
+  phone?: string | null;
+  parentName?: string | null;
+  parentPhone?: string | null;
+  groups?: (number | Group)[] | null;
+  notes?: string | null;
+  isActive?: boolean | null;
+  subscriptions?: {
+    docs?: (number | Subscription)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  attendances?: {
+    docs?: (number | Attendance)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "groups".
+ */
+export interface Group {
+  id: number;
+  name: string;
+  schedule?:
+    | {
+        weekday: 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+        time: string;
+        id?: string | null;
+      }[]
+    | null;
+  notes?: string | null;
+  isActive?: boolean | null;
+  students?: {
+    docs?: (number | Student)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  lessons?: {
+    docs?: (number | Lesson)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Выберите группу и дату, отметьте пришедших учеников — занятие спишется с их абонементов.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "lessons".
+ */
+export interface Lesson {
+  id: number;
+  title?: string | null;
+  group: number | Group;
+  date: string;
+  /**
+   * Показываются ученики выбранной группы. У каждого отмеченного спишется одно занятие.
+   */
+  attendees?: (number | Student)[] | null;
+  notes?: string | null;
+  attendances?: {
+    docs?: (number | Attendance)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Журнал заполняется автоматически при отметке учеников на занятии.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "attendances".
+ */
+export interface Attendance {
+  id: number;
+  date: string;
+  student: number | Student;
+  group?: (number | null) | Group;
+  lesson?: (number | null) | Lesson;
+  subscription?: (number | null) | Subscription;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Занятия списываются автоматически, когда ученик отмечен на занятии.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "subscriptions".
+ */
+export interface Subscription {
+  id: number;
+  title?: string | null;
+  student: number | Student;
+  /**
+   * Если выбран — количество занятий и дата окончания заполнятся сами (если оставить их пустыми).
+   */
+  plan?: (number | null) | SubscriptionPlan;
+  startDate: string;
+  endDate?: string | null;
+  sessionsTotal?: number | null;
+  /**
+   * Считается по отметкам посещений
+   */
+  sessionsUsed?: number | null;
+  sessionsLeft?: number | null;
+  status?: string | null;
+  notes?: string | null;
+  attendances?: {
+    docs?: (number | Attendance)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "subscription-plans".
+ */
+export interface SubscriptionPlan {
+  id: number;
+  name: string;
+  sessionsCount: number;
+  durationDays: number;
+  isActive?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "users".
  */
 export interface User {
   id: number;
+  name?: string | null;
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -145,77 +309,6 @@ export interface User {
     | null;
   password?: string | null;
   collection: 'users';
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "media".
- */
-export interface Media {
-  id: number;
-  alt: string;
-  updatedAt: string;
-  createdAt: string;
-  url?: string | null;
-  thumbnailURL?: string | null;
-  filename?: string | null;
-  mimeType?: string | null;
-  filesize?: number | null;
-  width?: number | null;
-  height?: number | null;
-  focalX?: number | null;
-  focalY?: number | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "movies".
- */
-export interface Movie {
-  id: number;
-  name: string;
-  poster?: (number | null) | Media;
-  description?: {
-    root: {
-      type: string;
-      children: {
-        type: any;
-        version: number;
-        [k: string]: unknown;
-      }[];
-      direction: ('ltr' | 'rtl') | null;
-      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
-      indent: number;
-      version: number;
-    };
-    [k: string]: unknown;
-  } | null;
-  startTime: string;
-  endTime: string;
-  rentalPeriod: {
-    from: string;
-    to: string;
-  };
-  totalSeats: number;
-  availableSeats: number;
-  adultPrice: number;
-  childPrice: number;
-  isVisible: boolean;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "orders".
- */
-export interface Order {
-  id: number;
-  movie: number | Movie;
-  name: string;
-  phone: string;
-  adults: number;
-  children: number;
-  totalPrice?: number | null;
-  updatedAt: string;
-  createdAt: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -242,20 +335,32 @@ export interface PayloadLockedDocument {
   id: number;
   document?:
     | ({
+        relationTo: 'students';
+        value: number | Student;
+      } | null)
+    | ({
+        relationTo: 'groups';
+        value: number | Group;
+      } | null)
+    | ({
+        relationTo: 'subscriptions';
+        value: number | Subscription;
+      } | null)
+    | ({
+        relationTo: 'lessons';
+        value: number | Lesson;
+      } | null)
+    | ({
+        relationTo: 'attendances';
+        value: number | Attendance;
+      } | null)
+    | ({
+        relationTo: 'subscription-plans';
+        value: number | SubscriptionPlan;
+      } | null)
+    | ({
         relationTo: 'users';
         value: number | User;
-      } | null)
-    | ({
-        relationTo: 'media';
-        value: number | Media;
-      } | null)
-    | ({
-        relationTo: 'movies';
-        value: number | Movie;
-      } | null)
-    | ({
-        relationTo: 'orders';
-        value: number | Order;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -301,9 +406,107 @@ export interface PayloadMigration {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "students_select".
+ */
+export interface StudentsSelect<T extends boolean = true> {
+  currentSubscription?: T;
+  fullName?: T;
+  birthDate?: T;
+  phone?: T;
+  parentName?: T;
+  parentPhone?: T;
+  groups?: T;
+  notes?: T;
+  isActive?: T;
+  subscriptions?: T;
+  attendances?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "groups_select".
+ */
+export interface GroupsSelect<T extends boolean = true> {
+  name?: T;
+  schedule?:
+    | T
+    | {
+        weekday?: T;
+        time?: T;
+        id?: T;
+      };
+  notes?: T;
+  isActive?: T;
+  students?: T;
+  lessons?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "subscriptions_select".
+ */
+export interface SubscriptionsSelect<T extends boolean = true> {
+  title?: T;
+  student?: T;
+  plan?: T;
+  startDate?: T;
+  endDate?: T;
+  sessionsTotal?: T;
+  sessionsUsed?: T;
+  sessionsLeft?: T;
+  status?: T;
+  notes?: T;
+  attendances?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "lessons_select".
+ */
+export interface LessonsSelect<T extends boolean = true> {
+  title?: T;
+  group?: T;
+  date?: T;
+  attendees?: T;
+  notes?: T;
+  attendances?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "attendances_select".
+ */
+export interface AttendancesSelect<T extends boolean = true> {
+  date?: T;
+  student?: T;
+  group?: T;
+  lesson?: T;
+  subscription?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "subscription-plans_select".
+ */
+export interface SubscriptionPlansSelect<T extends boolean = true> {
+  name?: T;
+  sessionsCount?: T;
+  durationDays?: T;
+  isActive?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "users_select".
  */
 export interface UsersSelect<T extends boolean = true> {
+  name?: T;
   updatedAt?: T;
   createdAt?: T;
   email?: T;
@@ -320,62 +523,6 @@ export interface UsersSelect<T extends boolean = true> {
         createdAt?: T;
         expiresAt?: T;
       };
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "media_select".
- */
-export interface MediaSelect<T extends boolean = true> {
-  alt?: T;
-  updatedAt?: T;
-  createdAt?: T;
-  url?: T;
-  thumbnailURL?: T;
-  filename?: T;
-  mimeType?: T;
-  filesize?: T;
-  width?: T;
-  height?: T;
-  focalX?: T;
-  focalY?: T;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "movies_select".
- */
-export interface MoviesSelect<T extends boolean = true> {
-  name?: T;
-  poster?: T;
-  description?: T;
-  startTime?: T;
-  endTime?: T;
-  rentalPeriod?:
-    | T
-    | {
-        from?: T;
-        to?: T;
-      };
-  totalSeats?: T;
-  availableSeats?: T;
-  adultPrice?: T;
-  childPrice?: T;
-  isVisible?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "orders_select".
- */
-export interface OrdersSelect<T extends boolean = true> {
-  movie?: T;
-  name?: T;
-  phone?: T;
-  adults?: T;
-  children?: T;
-  totalPrice?: T;
-  updatedAt?: T;
-  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

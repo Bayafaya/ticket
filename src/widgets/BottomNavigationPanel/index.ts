@@ -1,1 +1,0 @@
-export { BottomNavigationPanel } from "./BottomNavigationPanel";

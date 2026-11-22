@@ -1,13 +1,18 @@
-import type { CollectionConfig } from 'payload'
+import type { CollectionConfig } from "payload";
 
 export const UsersCollection: CollectionConfig = {
-  slug: 'users',
+  slug: "users",
+  labels: { singular: "Тренер", plural: "Тренеры" },
   admin: {
-    useAsTitle: 'email',
+    useAsTitle: "email",
+    group: "Настройки",
   },
   auth: true,
   fields: [
-    // Email added by default
-    // Add more fields as needed
+    {
+      name: "name",
+      type: "text",
+      label: "Имя",
+    },
   ],
-}
+};
