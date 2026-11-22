@@ -180,15 +180,27 @@ docker/{dev,prod}/Dockerfile  # образы для деплоя
 строкам. Не сравнивай даты через `getTime()`/`<` напрямую — при date-only пикере время
 в БД может быть полднем или полуночью в разных поясах. Дата окончания абонемента включительная.
 
+## Деплой
+
+- Один EC2-сервер, `docker-compose.prod.yml`: `db` (Postgres 16, volume `db-data`), `app`
+  (`docker/prod/Dockerfile`, Next standalone), `caddy` (HTTPS, `docker/prod/Caddyfile`).
+  Настройки — `.env.production` на сервере (шаблон `.env.production.sample`), репозиторий — `~/crm`.
+- CI (`delivery.yml`): lint + `lint:type`; на push в `main` — SSH на сервер, `git reset --hard
+  origin/main` и `docker compose ... up -d --build`. Включается переменной `DEPLOY_ENABLED=true`,
+  секреты `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`.
+- **Никогда не делай на сервере `docker system prune --volumes` / `docker compose down -v`** — в volume база.
+
 ## База данных и миграции
 
 - В dev Payload синхронизирует схему автоматически (Drizzle push). Если удаляется или
   переименовывается таблица/колонка с данными, `yarn dev` **зависает на интерактивном
   вопросе в терминале** («create table / rename table», «accept data loss?»). Запускай dev
   в интерактивном терминале или подготовь БД заранее.
-- Миграций (`src/migrations`) пока нет. Перед первым продакшен-деплоем нужно:
-  `yarn payload migrate:create` и выполнять `yarn payload migrate` при старте — в production
-  push не работает.
+- Миграции — в `src/migrations`, подключены через `prodMigrations` в `payload.config.ts`: в production
+  push не работает, и Payload сам применяет новые миграции при старте. **После любого изменения
+  полей коллекций, перед деплоем** создай миграцию:
+  `NODE_OPTIONS=--no-deprecation npx -y -p node@22 node node_modules/payload/bin.js migrate:create <name>`
+  (через `yarn payload` на Windows + Node 24 падает). Локально dev продолжает работать через push.
 - Перед деструктивными операциями с БД делай бэкап: `docker exec ticket-main-db-1 pg_dump -U postgres postgres > backup.sql`.
 - Сброс пароля пользователя админки: пароль хранится как PBKDF2 (sha256, 25000 итераций,
   keylen 512, hex-соль 32 байта) в `users.hash`/`users.salt`; проще всего — через «Забыли пароль»
@@ -196,17 +208,12 @@ docker/{dev,prod}/Dockerfile  # образы для деплоя
 
 ## Известные проблемы / техдолг
 
-- `yarn lint:type` используется в CI (`delivery.yml`) и в `.husky/pre-commit`, но **скрипта нет**
-  в `package.json` — CI и pre-commit падают. Нужно добавить `"lint:type": "tsc --noEmit"`.
 - В `package.json` остались неиспользуемые зависимости старого клиента (antd, antd-mobile,
   next-intl, react-query, zustand, axios, lodash, dayjs, eslint-plugin-i18next, …) — можно удалить.
 - ESLint: `max-lines` (200) — только предупреждение. `jsdoc/require-param` и `require-returns`
   выключены: их автофикс вставлял пустые `@param root0` в код.
 - `jest.config.ts` настроен под jsdom/next-intl; тестов сейчас нет.
-- Деплой (`delivery.yml`): prod-образ собирается с `.env.production.sample`, где нет
-  `DATABASE_URI`/`PAYLOAD_SECRET`, а `docker run` их не передаёт. Скрипт деплоя делает
-  `docker system prune -af --volumes` на сервере — **не размещай Postgres в docker volume на
-  этом же хосте**, данные будут удалены.
+- `.env` (dev) исторически закоммичен в git — в продакшене используй новые секреты.
 - MinIO в `docker-compose.yml` не используется (загрузки файлов сейчас нет).
 - `yarn payload run <script.ts>` на Windows + Node 24 падает (tsx не грузит `node:crypto`). Для
   разовых скриптов с Local API используй временный dev-only route handler и удаляй его после.
