@@ -1,162 +1,55 @@
 name: Delivery
 
-on: push
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 
 jobs:
   validate:
     name: Validate
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
+      - uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: 22
           cache: "yarn"
 
       - name: Install dependencies
-        run: yarn install
+        run: yarn install --frozen-lockfile
 
-      - name: Fix Eslint error
-        run: yarn run lint:fix
+      - name: Lint
+        run: yarn lint
 
-      - name: Check Types
-        run: yarn run lint:type
+      - name: Check types
+        run: yarn lint:type
 
-  release_app_to_prod:
-    name: Release to production
+  deploy:
+    name: Deploy to EC2
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
-    needs: ["validate"]
-
-    env:
-      AWS_DEFAULT_REGION: eu-north-1
-      AWS_KEY_ID: ${{ secrets.AWS_KEY_ID }}
-      AWS_SECRET_KEY: ${{ secrets.AWS_ACCESS_KEY }}
-      ECR_IMAGE_PATH: akela_admin
-      ECR_REGISTRY_URL: 272730615381.dkr.ecr.eu-north-1.amazonaws.com
-      EC2_HOST: ec2-13-51-173-90.eu-north-1.compute.amazonaws.com
-      EC2_USERNAME: ubuntu
-      EC2_PRIVATE_KEY: ${{ secrets.EC2_PRIVATE_KEY }}
-
+    needs: validate
+    # Включается переменной репозитория DEPLOY_ENABLED=true (Settings → Secrets and variables → Actions → Variables)
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    concurrency: deploy-production
     steps:
-      - name: Checkout
-        uses: actions/checkout@v3
-
-      - name: Set ENV
+      - name: Deploy over SSH
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
         run: |
-          VERSION="v$(git rev-parse --short HEAD)"
-          echo "VERSION=$VERSION" >> $GITHUB_ENV
-          echo "IMAGE_TAG=${ECR_REGISTRY_URL}/${ECR_IMAGE_PATH}:${VERSION}" >> $GITHUB_ENV
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v2
-        with:
-          aws-access-key-id: ${{ env.AWS_KEY_ID }}
-          aws-secret-access-key: ${{ env.AWS_SECRET_KEY }}
-          aws-region: ${{ env.AWS_DEFAULT_REGION }}
-
-      - name: Login to ECR
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Build and Push Image
-        run: |
-          docker build -t ${{ env.IMAGE_TAG }} -f ./docker/prod/Dockerfile .
-          docker push ${{ env.IMAGE_TAG }}
-
-      - name: Deploy to EC2
-        run: |
-          echo "${{ env.EC2_PRIVATE_KEY }}" > private_key && chmod 600 private_key
-
-          ssh -o StrictHostKeyChecking=no -i private_key ${{ env.EC2_USERNAME }}@${{ env.EC2_HOST }} '
-            echo "Login to ECR"
-            aws ecr get-login-password --region ${{ env.AWS_DEFAULT_REGION }} | sudo docker login --username AWS --password-stdin ${{ env.ECR_REGISTRY_URL }}
-
-            echo "Stop running containers"
-            CONTAINERS=$(sudo docker ps -aq)
-            if [ -n "$CONTAINERS" ]; then
-              sudo docker rm -f $CONTAINERS
-            else
-              echo "No containers to remove"
-            fi
-
-            echo "Free disk space"
-            sudo docker system prune -af --volumes
-            sudo docker volume prune -f
-
-            echo "Pull new image"
-            sudo docker pull ${{ env.ECR_REGISTRY_URL }}/${{ env.ECR_IMAGE_PATH }}:${{ env.VERSION }}
-
-            echo "Run container"
-            sudo docker run -d --name app -p 80:3000 ${{ env.ECR_REGISTRY_URL }}/${{ env.ECR_IMAGE_PATH }}:${{ env.VERSION }}
+          install -m 600 /dev/null key.pem
+          echo "$EC2_SSH_KEY" > key.pem
+          ssh -i key.pem -o StrictHostKeyChecking=accept-new "$EC2_USER@$EC2_HOST" '
+            set -e
+            cd ~/crm
+            git fetch --prune origin
+            git reset --hard origin/main
+            docker compose -f docker-compose.prod.yml up -d --build --remove-orphans
+            # Чистим только старые образы. НЕ использовать prune --volumes — там база!
+            docker image prune -f
           '
-
-  release_app_to_dev:
-    name: Release to dev
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/dev'
-    needs: ["validate"]
-
-    env:
-      AWS_DEFAULT_REGION: eu-north-1
-      AWS_KEY_ID: ${{ secrets.AWS_KEY_ID }}
-      AWS_SECRET_KEY: ${{ secrets.AWS_ACCESS_KEY }}
-      ECR_IMAGE_PATH: akela_admin
-      ECR_REGISTRY_URL: 272730615381.dkr.ecr.eu-north-1.amazonaws.com
-      EC2_HOST: ec2-13-51-173-90.eu-north-1.compute.amazonaws.com
-      EC2_USERNAME: ubuntu
-      EC2_PRIVATE_KEY: ${{ secrets.EC2_PRIVATE_KEY }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v3
-
-      - name: Set ENV
-        run: |
-          VERSION="v$(git rev-parse --short HEAD)"
-          echo "VERSION=$VERSION" >> $GITHUB_ENV
-          echo "IMAGE_TAG=${ECR_REGISTRY_URL}/${ECR_IMAGE_PATH}:${VERSION}" >> $GITHUB_ENV
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v2
-        with:
-          aws-access-key-id: ${{ env.AWS_KEY_ID }}
-          aws-secret-access-key: ${{ env.AWS_SECRET_KEY }}
-          aws-region: ${{ env.AWS_DEFAULT_REGION }}
-
-      - name: Login to ECR
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Build and Push Image
-        run: |
-          docker build -t ${{ env.IMAGE_TAG }} -f ./docker/dev/Dockerfile .
-          docker push ${{ env.IMAGE_TAG }}
-
-      - name: Deploy to EC2
-        run: |
-          echo "${{ env.EC2_PRIVATE_KEY }}" > private_key && chmod 600 private_key
-
-          ssh -o StrictHostKeyChecking=no -i private_key ${{ env.EC2_USERNAME }}@${{ env.EC2_HOST }} '
-            echo "Login to ECR"
-            aws ecr get-login-password --region ${{ env.AWS_DEFAULT_REGION }} | sudo docker login --username AWS --password-stdin ${{ env.ECR_REGISTRY_URL }}
-
-            echo "Stop running containers"
-            CONTAINERS=$(sudo docker ps -aq)
-            if [ -n "$CONTAINERS" ]; then
-              sudo docker rm -f $CONTAINERS
-            else
-              echo "No containers to remove"
-            fi
-
-            echo "Free disk space"
-            sudo docker system prune -af --volumes
-            sudo docker volume prune -f
-
-            echo "Pull new image"
-            sudo docker pull ${{ env.ECR_REGISTRY_URL }}/${{ env.ECR_IMAGE_PATH }}:${{ env.VERSION }}
-
-            echo "Run container"
-            sudo docker run -d --name app -p 80:3000 ${{ env.ECR_REGISTRY_URL }}/${{ env.ECR_IMAGE_PATH }}:${{ env.VERSION }}
-          '
+          rm -f key.pem

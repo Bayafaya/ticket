@@ -1,0 +1,6 @@
+# DOMAIN из .env.production. Для домена Caddy сам получит и продлит HTTPS-сертификат.
+# Без домена: DOMAIN=:80 (только HTTP по IP) или <ip-через-дефисы>.sslip.io (HTTPS без покупки домена).
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}

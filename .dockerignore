@@ -1,0 +1,18 @@
+.git
+.github
+.husky
+.vscode
+.next
+node_modules
+coverage
+media
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+
+# Секреты не должны попадать в образ
+.env
+.env.*
+!.env.*.sample
+*.pem
+backup*.sql

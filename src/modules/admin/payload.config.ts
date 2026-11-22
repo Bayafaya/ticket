@@ -7,6 +7,7 @@ import { ru } from "@payloadcms/translations/languages/ru";
 import { buildConfig } from "payload";
 import sharp from "sharp";
 
+import { migrations } from "../../migrations";
 import { AttendancesCollection } from "./collections/Attendances";
 import { DistancesCollection } from "./collections/Distances";
 import { GroupsCollection } from "./collections/Groups";
@@ -52,6 +53,8 @@ export default buildConfig({
     outputFile: path.resolve(dirname, "payload-types.ts"),
   },
   db: postgresAdapter({
+    // В production push схемы выключен: миграции из src/migrations применяются при старте
+    prodMigrations: migrations,
     pool: {
       connectionString: process.env.DATABASE_URI || "",
     },

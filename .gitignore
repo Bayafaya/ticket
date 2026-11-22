@@ -40,3 +40,7 @@ next-env.d.ts
 
 media
 
+
+# production secrets
+.env.production
+backup*.sql
