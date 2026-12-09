@@ -23,7 +23,15 @@ export const VisitsSection = ({ visits }: { visits: Cabinet["visits"] }) => (
       <ul className="cab-list">
         {visits.recent.map((v) => (
           <li key={v.id}>
-            <span>{shortDateWithWeekday(v.date)}</span>
+            <div>
+              <div>{shortDateWithWeekday(v.date)}</div>
+              {v.arrived && (
+                <div className={v.late ? "cab-warn-text" : "cab-muted"}>
+                  пришёл в {v.arrived}
+                  {v.late ? ` · опоздание ${v.late} мин` : " · вовремя ✓"}
+                </div>
+              )}
+            </div>
             {v.group && <span className="cab-right cab-muted">{v.group}</span>}
           </li>
         ))}

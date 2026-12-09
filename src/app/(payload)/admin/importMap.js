@@ -21,6 +21,10 @@ import { LinkFeatureClient as LinkFeatureClient_e70f5e05f09f93e00b997edb1ef0c864
 import { BlockquoteFeatureClient as BlockquoteFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { HorizontalRuleFeatureClient as HorizontalRuleFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { InlineToolbarFeatureClient as InlineToolbarFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
+import { NavLinks as NavLinks_81af12b52b4dd603ece34338c3ddc417 } from '../../../modules/admin/components/NavLinks'
+import { ReceptionView as ReceptionView_6a78064f090f8cdf02a25ad6a6de8677 } from '../../../modules/admin/views/ReceptionView'
+import { BulkView as BulkView_6c09e4ed716da5b5cf16b6d0a5446e78 } from '../../../modules/admin/views/BulkView'
+import { StatsView as StatsView_ad584d49c4ac782948c2aa0c99a522bb } from '../../../modules/admin/views/StatsView'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 
 /** @type import('payload').ImportMap */
@@ -48,5 +52,9 @@ export const importMap = {
   "@payloadcms/richtext-lexical/client#BlockquoteFeatureClient": BlockquoteFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#HorizontalRuleFeatureClient": HorizontalRuleFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#InlineToolbarFeatureClient": InlineToolbarFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
+  "/components/NavLinks#NavLinks": NavLinks_81af12b52b4dd603ece34338c3ddc417,
+  "/views/ReceptionView#ReceptionView": ReceptionView_6a78064f090f8cdf02a25ad6a6de8677,
+  "/views/BulkView#BulkView": BulkView_6c09e4ed716da5b5cf16b6d0a5446e78,
+  "/views/StatsView#StatsView": StatsView_ad584d49c4ac782948c2aa0c99a522bb,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1
 }

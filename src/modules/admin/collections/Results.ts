@@ -1,13 +1,41 @@
-import { APIError, type CollectionConfig } from "payload";
+import { APIError, type CollectionConfig, type PayloadRequest } from "payload";
 
 import { formatDay, relId } from "../lib/crm";
 import {
-  formatSwimDiff,
-  formatSwimTime,
-  parseSwimTime,
+  compareValues,
+  formatResultDiff,
+  formatResultValue,
+  isDryland,
+  MEASURE_HINT,
+  type Measure,
+  parseResultValue,
   POOL_OPTIONS,
   RESULT_KIND_OPTIONS,
+  toMeasure,
 } from "../lib/swim";
+
+type DistanceInfo = { name: string; measure: Measure; stroke: string };
+
+/** Дисциплина результата (с кешем на время запроса — список результатов читает её для каждой строки). */
+const loadDistance = async (
+  req: PayloadRequest,
+  id: number | string | null,
+): Promise<DistanceInfo | null> => {
+  if (id === null) return null;
+  let cache = req.context.distanceCache as Map<string, DistanceInfo | null> | undefined;
+  if (!cache) {
+    cache = new Map();
+    req.context.distanceCache = cache;
+  }
+  const key = String(id);
+  if (!cache.has(key)) {
+    const d = await req.payload
+      .findByID({ collection: "distances", id, depth: 0, req })
+      .catch(() => null);
+    cache.set(key, d ? { name: d.name ?? "", measure: toMeasure(d.measure), stroke: d.stroke } : null);
+  }
+  return cache.get(key) ?? null;
+};
 
 export const ResultsCollection: CollectionConfig = {
   slug: "results",
@@ -15,9 +43,10 @@ export const ResultsCollection: CollectionConfig = {
   admin: {
     useAsTitle: "title",
     group: "CRM",
-    defaultColumns: ["date", "student", "distance", "time", "pool", "change"],
+    defaultColumns: ["date", "student", "distance", "valueText", "pool", "change"],
     description:
-      "Время ученика на дистанции. Динамика по каждой дистанции — в карточке ученика, вкладка «Результаты».",
+      "Результаты учеников по дисциплинам: время заплыва, количество раз, метры. " +
+      "Из них строится рейтинг в кабинете; динамика — в карточке ученика, вкладка «Результаты».",
   },
   defaultSort: "-date",
   hooks: {
@@ -25,18 +54,7 @@ export const ResultsCollection: CollectionConfig = {
       async ({ data: incoming, originalDoc, req }) => {
         const data = { ...(originalDoc ?? {}), ...incoming };
 
-        const timeMs = parseSwimTime(data.time);
-        if (!timeMs) {
-          throw new APIError(
-            "Неверный формат времени. Примеры: 32.15, 1:05.32, 16:30.50",
-            400,
-            null,
-            true,
-          );
-        }
-
         const studentId = relId(data.student);
-        const distanceId = relId(data.distance);
         const [student, distance] = await Promise.all([
           studentId
             ? req.payload.findByID({
@@ -47,22 +65,28 @@ export const ResultsCollection: CollectionConfig = {
               context: { skipSubscriptionInfo: true },
             })
             : null,
-          distanceId
-            ? req.payload.findByID({
-              collection: "distances",
-              id: distanceId,
-              depth: 0,
-              req,
-            })
-            : null,
+          loadDistance(req, relId(data.distance)),
         ]);
 
-        const time = formatSwimTime(timeMs);
+        const measure = distance?.measure ?? "time";
+        const value = parseResultValue(data.valueText, measure);
+        if (!value) {
+          throw new APIError(
+            `Неверный формат результата. ${MEASURE_HINT[measure]}`,
+            400,
+            null,
+            true,
+          );
+        }
+
+        const valueText = formatResultValue(value, measure);
         return {
           ...incoming,
-          time,
-          timeMs,
-          title: `${student?.fullName ?? "—"} · ${distance?.name ?? "—"} · ${time} · ${formatDay(
+          valueText,
+          value,
+          // На суше бассейн не имеет смысла
+          pool: isDryland(distance?.stroke) ? null : (data.pool ?? "25"),
+          title: `${student?.fullName ?? "—"} · ${distance?.name ?? "—"} · ${valueText} · ${formatDay(
             data.date,
           )}`,
         };
@@ -89,7 +113,7 @@ export const ResultsCollection: CollectionConfig = {
         {
           name: "distance",
           type: "relationship",
-          label: "Дистанция",
+          label: "Дисциплина",
           relationTo: "distances",
           required: true,
           index: true,
@@ -112,16 +136,14 @@ export const ResultsCollection: CollectionConfig = {
           },
         },
         {
-          name: "time",
+          name: "valueText",
           type: "text",
-          label: "Время",
+          label: "Результат",
           required: true,
           admin: {
             placeholder: "1:05.32",
-            description: "мин:сек.сотые или сек.сотые",
+            description: "Время: 32.15 или 1:05.32 · раз: 25 · метры: 18.5",
           },
-          validate: (value: string | null | undefined) =>
-            parseSwimTime(value) ? true : "Пример: 32.15 или 1:05.32",
         },
         {
           name: "pool",
@@ -129,7 +151,7 @@ export const ResultsCollection: CollectionConfig = {
           label: "Бассейн",
           options: POOL_OPTIONS,
           defaultValue: "25",
-          required: true,
+          admin: { description: "Для ОФП не нужен" },
         },
         {
           name: "kind",
@@ -142,9 +164,11 @@ export const ResultsCollection: CollectionConfig = {
       ],
     },
     {
-      name: "timeMs",
+      // Числовое значение для сравнения: мс для времени, раз, метры.
+      // Что лучше — меньше или больше — определяет measure дисциплины.
+      name: "value",
       type: "number",
-      label: "Время, мс",
+      label: "Значение",
       index: true,
       admin: { hidden: true },
     },
@@ -157,16 +181,16 @@ export const ResultsCollection: CollectionConfig = {
       hooks: {
         afterRead: [
           async ({ data, req }) => {
-            if (!data?.id || !data.timeMs || !data.date) return null;
+            if (!data?.id || !data.value || !data.date) return null;
 
-            // Предыдущий результат того же ученика на той же дистанции в том же бассейне
+            // Предыдущий результат того же ученика в той же дисциплине и бассейне
             const { docs } = await req.payload.find({
               collection: "results",
               where: {
                 and: [
                   { student: { equals: relId(data.student) } },
                   { distance: { equals: relId(data.distance) } },
-                  { pool: { equals: data.pool } },
+                  data.pool ? { pool: { equals: data.pool } } : { pool: { exists: false } },
                   { id: { not_equals: data.id } },
                   {
                     or: [
@@ -188,10 +212,11 @@ export const ResultsCollection: CollectionConfig = {
             });
 
             const prev = docs[0];
-            if (!prev?.timeMs) return "Первый результат";
-            const diff = data.timeMs - prev.timeMs;
-            const word = diff < 0 ? "лучше" : diff > 0 ? "хуже" : "так же";
-            return `${formatSwimDiff(diff)} (${word})`;
+            if (!prev?.value) return "Первый результат";
+            const measure = (await loadDistance(req, relId(data.distance)))?.measure ?? "time";
+            const cmp = compareValues(data.value, prev.value, measure);
+            const word = cmp < 0 ? "лучше" : cmp > 0 ? "хуже" : "так же";
+            return `${formatResultDiff(data.value - prev.value, measure)} (${word})`;
           },
         ],
       },

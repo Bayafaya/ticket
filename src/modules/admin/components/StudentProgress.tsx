@@ -3,22 +3,27 @@ import React from "react";
 
 import { formatDay } from "../lib/crm";
 import { buildResultSeries, type ResultSeries, Sparkline } from "../lib/progress";
-import { formatSwimDiff, formatSwimTime } from "../lib/swim";
+import { compareValues, formatResultDiff, formatResultWithUnit, type Measure } from "../lib/swim";
 
 const GOOD = "var(--theme-success-500, #2e7d32)";
 const BAD = "var(--theme-error-500, #c62828)";
 const MUTED = "var(--theme-elevation-500)";
 
-const diffColor = (diff: number) => (diff < 0 ? GOOD : diff > 0 ? BAD : MUTED);
-
-const Diff = ({ ms }: { ms: number }) => (
-  <span style={{ color: diffColor(ms), fontWeight: 600 }}>{formatSwimDiff(ms)}</span>
-);
+/** Разница `a − b`: зелёная, если `a` лучше. */
+const Diff = ({ a, b, measure }: { a: number; b: number; measure: Measure }) => {
+  const cmp = compareValues(a, b, measure);
+  return (
+    <span style={{ color: cmp < 0 ? GOOD : cmp > 0 ? BAD : MUTED, fontWeight: 600 }}>
+      {formatResultDiff(a - b, measure)}
+    </span>
+  );
+};
 
 const cell: React.CSSProperties = { padding: "4px 12px 4px 0", whiteSpace: "nowrap" };
 
 const SeriesCard = ({ s }: { s: ResultSeries }) => {
-  const { points: pts, first, last, prev, best, isRecord } = s;
+  const { points: pts, first, last, prev, best, isRecord, measure } = s;
+  const fmt = (v: number) => formatResultWithUnit(v, measure);
 
   return (
     <div
@@ -32,10 +37,11 @@ const SeriesCard = ({ s }: { s: ResultSeries }) => {
       <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
         <div>
           <div style={{ fontSize: 16, fontWeight: 600 }}>
-            {s.name} <span style={{ color: MUTED, fontWeight: 400 }}>· бассейн {s.pool} м</span>
+            {s.name}{" "}
+            {s.pool && <span style={{ color: MUTED, fontWeight: 400 }}>· бассейн {s.pool} м</span>}
           </div>
           <div style={{ marginTop: 6, fontSize: 22, fontWeight: 700 }}>
-            {formatSwimTime(last.timeMs)}{" "}
+            {fmt(last.value)}{" "}
             {isRecord && <span style={{ color: GOOD, fontSize: 13 }}>личный рекорд</span>}
           </div>
           <div style={{ color: MUTED, fontSize: 13 }}>
@@ -44,6 +50,7 @@ const SeriesCard = ({ s }: { s: ResultSeries }) => {
         </div>
         <Sparkline
           points={pts}
+          measure={measure}
           lineColor="var(--theme-elevation-600)"
           goodColor={GOOD}
           badColor={BAD}
@@ -54,20 +61,20 @@ const SeriesCard = ({ s }: { s: ResultSeries }) => {
         <tbody>
           {prev && (
             <tr>
-              <td style={cell}>К прошлому ({formatSwimTime(prev.timeMs)}, {formatDay(prev.date)})</td>
-              <td style={cell}><Diff ms={last.timeMs - prev.timeMs} /></td>
+              <td style={cell}>К прошлому ({fmt(prev.value)}, {formatDay(prev.date)})</td>
+              <td style={cell}><Diff a={last.value} b={prev.value} measure={measure} /></td>
             </tr>
           )}
           {pts.length > 2 && (
             <tr>
-              <td style={cell}>К первому ({formatSwimTime(first.timeMs)}, {formatDay(first.date)})</td>
-              <td style={cell}><Diff ms={last.timeMs - first.timeMs} /></td>
+              <td style={cell}>К первому ({fmt(first.value)}, {formatDay(first.date)})</td>
+              <td style={cell}><Diff a={last.value} b={first.value} measure={measure} /></td>
             </tr>
           )}
           {!isRecord && pts.length > 1 && (
             <tr>
-              <td style={cell}>К лучшему ({formatSwimTime(best.timeMs)}, {formatDay(best.date)})</td>
-              <td style={cell}><Diff ms={last.timeMs - best.timeMs} /></td>
+              <td style={cell}>К лучшему ({fmt(best.value)}, {formatDay(best.date)})</td>
+              <td style={cell}><Diff a={last.value} b={best.value} measure={measure} /></td>
             </tr>
           )}
         </tbody>
@@ -83,8 +90,10 @@ const SeriesCard = ({ s }: { s: ResultSeries }) => {
                 return (
                   <tr key={p.id}>
                     <td style={cell}>{formatDay(p.date)}</td>
-                    <td style={{ ...cell, fontWeight: 600 }}>{formatSwimTime(p.timeMs)}</td>
-                    <td style={cell}>{older ? <Diff ms={p.timeMs - older.timeMs} /> : "—"}</td>
+                    <td style={{ ...cell, fontWeight: 600 }}>{fmt(p.value)}</td>
+                    <td style={cell}>
+                      {older ? <Diff a={p.value} b={older.value} measure={measure} /> : "—"}
+                    </td>
                     <td style={{ ...cell, color: MUTED }}>
                       {p.kind === "competition" ? "соревнование" : "тренировка"}
                       {p.id === best.id ? " · лучший" : ""}
@@ -111,6 +120,8 @@ export const StudentProgress = async ({ id, payload, req }: UIFieldServerProps) 
     sort: ["date", "id"],
     depth: 1,
     pagination: false,
+    // student не нужен — не подтягиваем (иначе на каждый результат считается «Текущий абонемент»)
+    select: { date: true, value: true, kind: true, pool: true, distance: true },
     req,
   });
 

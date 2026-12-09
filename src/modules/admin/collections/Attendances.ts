@@ -16,9 +16,10 @@ export const AttendancesCollection: CollectionConfig = {
   labels: { singular: "Посещение", plural: "Посещения" },
   admin: {
     group: "CRM",
-    defaultColumns: ["date", "student", "group", "subscription"],
+    defaultColumns: ["date", "student", "group", "arrivedAt", "lateMinutes", "subscription"],
     description:
-      "Журнал заполняется автоматически при отметке учеников на занятии.",
+      "Журнал заполняется автоматически: при отметке на занятии или на ресепшене " +
+      "(тогда записывается время прихода и опоздание).",
   },
   defaultSort: "-date",
   access: {
@@ -102,6 +103,29 @@ export const AttendancesCollection: CollectionConfig = {
       label: "Абонемент",
       relationTo: "subscriptions",
       index: true,
+    },
+    {
+      type: "row",
+      fields: [
+        {
+          name: "arrivedAt",
+          type: "date",
+          label: "Пришёл в",
+          index: true,
+          admin: {
+            date: { pickerAppearance: "dayAndTime", displayFormat: "dd.MM.yyyy HH:mm" },
+            description: "Заполняется при отметке на ресепшене",
+          },
+        },
+        {
+          name: "lateMinutes",
+          type: "number",
+          label: "Опоздание, мин",
+          admin: {
+            description: "Относительно начала занятия группы по расписанию",
+          },
+        },
+      ],
     },
   ],
 };

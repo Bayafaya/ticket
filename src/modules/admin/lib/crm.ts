@@ -176,3 +176,97 @@ export const dayKeyQueryRange = (fromKey: string, toKey: string) => ({
   greater_than_equal: new Date(Date.parse(`${fromKey}T00:00:00Z`) - 86400000).toISOString(),
   less_than: new Date(Date.parse(`${toKey}T00:00:00Z`) + 2 * 86400000).toISOString(),
 });
+
+/**
+ * Склонение: plural(5, ["занятие", "занятия", "занятий"]) -> "занятий".
+ */
+export const plural = (n: number, forms: [string, string, string]) => {
+  const n10 = Math.abs(n) % 10;
+  const n100 = Math.abs(n) % 100;
+  if (n10 === 1 && n100 !== 11) return forms[0];
+  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return forms[1];
+  return forms[2];
+};
+
+const WEEKDAY_BY_UTC_DAY = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+/** День недели ("mon"…"sun") для ключа дня "YYYY-MM-DD". */
+export const weekdayOfKey = (key: string): string =>
+  WEEKDAY_BY_UTC_DAY[new Date(`${key}T00:00:00Z`).getUTCDay()];
+
+const timeFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: TIMEZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** Минуты от полуночи в часовом поясе приложения: 18:05 -> 1085. */
+export const minutesOfDay = (date: string | Date): number => {
+  const [h, m] = timeFormatter.format(new Date(date)).split(":").map(Number);
+  return h * 60 + m;
+};
+
+/** "ЧЧ:ММ" -> минуты от полуночи. */
+export const parseClock = (value: string): number => {
+  const [h, m] = value.split(":").map(Number);
+  return h * 60 + m;
+};
+
+/** "ЧЧ:ММ" в часовом поясе приложения. */
+export const formatClock = (date: string | Date): string => timeFormatter.format(new Date(date));
+
+/**
+ * Опоздание в минутах относительно ближайшего по времени занятия группы в этот день недели.
+ * null — если в этот день у группы нет занятия по расписанию (или пришёл сильно позже начала).
+ */
+export const lateMinutesFor = (
+  schedule: { weekday: string; time: string }[] | null | undefined,
+  arrivedAt: string | Date,
+): number | null => {
+  const day = toDayKey(arrivedAt);
+  const weekday = weekdayOfKey(day);
+  const arrived = minutesOfDay(arrivedAt);
+  const starts = (schedule ?? [])
+    .filter((s) => s.weekday === weekday && /^\d{2}:\d{2}$/.test(s.time))
+    .map((s) => parseClock(s.time));
+  if (!starts.length) return null;
+  const start = starts.reduce((a, b) => (Math.abs(b - arrived) < Math.abs(a - arrived) ? b : a));
+  const diff = arrived - start;
+  // Пришёл больше чем через 2 часа после начала — это не это занятие
+  if (diff > 120) return null;
+  return Math.max(diff, 0);
+};
+
+export const ADJUSTMENT_KIND_OPTIONS = [
+  { label: "Заморозка", value: "freeze" },
+  { label: "Продление срока", value: "extend" },
+  { label: "Бонусные занятия", value: "bonus" },
+];
+
+export type AdjustmentLike = {
+  kind?: string | null;
+  date?: string | null;
+  days?: number | null;
+  sessions?: number | null;
+};
+
+/** Сколько дней и занятий добавляют строки «Заморозки, продления, бонусы». */
+export const adjustmentTotals = (adjustments: AdjustmentLike[] | null | undefined) => {
+  let days = 0;
+  let sessions = 0;
+  for (const a of adjustments ?? []) {
+    if (a.kind === "bonus") sessions += a.sessions ?? 0;
+    else days += a.days ?? 0;
+  }
+  return { days, sessions };
+};
+
+/** Периоды заморозки [from; to] (ключи дней, включительно). */
+export const freezePeriods = (adjustments: AdjustmentLike[] | null | undefined) =>
+  (adjustments ?? [])
+    .filter((a) => a.kind === "freeze" && a.date && (a.days ?? 0) > 0)
+    .map((a) => {
+      const from = toDayKey(a.date as string);
+      return { from, to: addDaysToKey(from, (a.days as number) - 1) };
+    });

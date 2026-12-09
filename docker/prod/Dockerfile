@@ -31,6 +31,9 @@ COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
+# Папка для загруженных фото (в docker-compose.prod.yml сюда монтируется volume media-data)
+RUN mkdir -p /app/media && chown nextjs:nodejs /app/media
+
 USER nextjs
 EXPOSE 3000
 

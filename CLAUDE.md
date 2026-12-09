@@ -5,12 +5,14 @@
 
 ## Что это
 
-CRM для тренера по плаванию: ученики, группы, абонементы (N занятий за M дней), отметка посещений
-со списанием занятий с абонемента, результаты на дистанциях и их динамика.
+CRM для тренера по плаванию: ученики, группы, абонементы (N занятий за M дней, заморозки), отметка
+посещений (тренером или на ресепшене с временем прихода) со списанием занятий с абонемента, результаты
+по дисциплинам и их динамика, **геймификация для детей**: рейтинги, звания, награды.
 
 Две части в одном Next.js-приложении:
 
-- **Админка** (`/admin`) — Payload CMS, для тренера.
+- **Админка** (`/admin`) — Payload CMS, для тренера; плюс свои страницы `/admin/reception`,
+  `/admin/bulk`, `/admin/stats` (меню «Работа»).
 - **Кабинет ученика** (`/s/<token>`) — публичная страница по личной ссылке, **mobile-first**
   (ученики и родители открывают её с телефона; десктоп не приоритет). Только чтение.
 
@@ -48,11 +50,15 @@ src/
     layout.tsx, cabinet.css   # глобальные стили кабинета, классы с префиксом cab-
     s/[token]/page.tsx        # страница кабинета (?w=YYYY-MM-DD — неделя тренировок); not-found.tsx — «Ссылка не работает»
     s/[token]/day/[date]/     # план тренировки на день (date = YYYY-MM-DD)
+    s/[token]/photo/route.ts  # фото ученика по токену (файлы media закрыты для анонимов)
   modules/cabinet/
     getCabinet.ts             # getStudentByToken + загрузка данных кабинета (server-only, Local API)
+    getProfile.ts             # игровой профиль: звание, награды, рейтинги, задания, объявления, инфо
     getTrainings.ts           # неделя тренировок и план на день для групп ученика
     format.ts                 # склонения, короткие даты для телефона
-    ui/*Section.tsx           # секции: абонемент, результаты, расписание, посещения
+    ui/ProfileHeader.tsx      # шапка-профиль: аватар, звание, плитки, шкала посещений, полоса наград
+    ui/RatingSection.tsx      # КЛИЕНТСКИЙ компонент рейтинга (вкладки, разделы, Группа/Все)
+    ui/*Section.tsx           # награды, задания/объявления, тренировки, результаты, абонемент, посещения, инфо
   modules/admin/
     payload.config.ts         # конфиг Payload (алиас @payload-config)
     payload-types.ts          # СГЕНЕРИРОВАННЫЕ типы — не редактировать, запускать yarn generate:types
@@ -62,20 +68,31 @@ src/
       SubscriptionPlans.ts    # шаблоны абонементов (кол-во занятий + срок в днях)
       Subscriptions.ts        # абонементы учеников (автозаполнение из шаблона, статус)
       Lessons.ts              # занятия: группа + дата, план тренировки (richText) + отмеченные ученики → посещения
-      Attendances.ts          # журнал посещений (служебный, только чтение в UI)
-      Distances.ts            # справочник дистанций (метры + стиль), уникальная пара
-      Results.ts              # время ученика на дистанции (+ виртуальное «К прошлому»)
+      Attendances.ts          # журнал посещений (служебный, только чтение в UI), время прихода/опоздание
+      Distances.ts            # «Дисциплины» (слаг остался distances): раздел, длина, название, что измеряем
+      Results.ts              # результат ученика по дисциплине: valueText + value (+ виртуальное «К прошлому»)
+      Announcements.ts        # объявления и задания в кабинет (всем / группам / ученикам)
+      Media.ts                # фото учеников (upload в MEDIA_DIR, по умолчанию ./media)
       Users.ts                # тренеры/админы (auth-коллекция)
+    globals/
+      ClubInfo.ts             # «Информация для учеников»: правила, соревнования, календарный план, контакты
+      ClubSettings.ts         # «Настройки секции»: порог опоздания, сколько минут «на тренировке»
+    endpoints.ts              # POST /api/reception/check-in|undo, /api/bulk/subscriptions (только для req.user)
+    views/                    # свои страницы админки: AdminPage (обёртка DefaultTemplate), Reception*, Bulk*, StatsView
     components/
       StudentProgress.tsx     # серверный компонент «Динамика» на вкладке «Результаты» ученика
       StudentAccessLink.tsx   # клиентский компонент поля accessToken: копировать/перевыпустить ссылку
-    lib/crm.ts                # общая бизнес-логика: даты, статусы, подбор и пересчёт абонемента
-    lib/swim.ts               # стили плавания, парсинг/форматирование времени заплыва
+      NavLinks.tsx            # группа меню «Работа» (beforeNavLinks): Ресепшен, Массовые действия, Статистика
+    lib/crm.ts                # общая бизнес-логика: даты, статусы, подбор и пересчёт абонемента, заморозки, опоздание
+    lib/swim.ts               # разделы, measure (время/раз/метры), парсинг/форматирование/сравнение результатов
     lib/progress.tsx          # серии результатов (buildResultSeries) и Sparkline — общие для админки и кабинета
+    lib/game.ts               # ЧИСТАЯ логика игры: звания, опыт, награды, рейтинги (buildGame)
+    lib/gameData.ts           # загрузка данных всего клуба для buildGame (loadGame), настройки секции
+    lib/reception.ts          # отметка на ресепшене, отмена, массовые изменения абонементов
     lib/accessToken.ts        # генерация/проверка токена личной ссылки (работает в Node и браузере)
     lib/richText.ts           # lexicalHasContent — пустой ли Lexical-документ
 next.config.ts                # withPayload, редирект / → /admin
-docker-compose.yml            # Postgres + MinIO (MinIO сейчас не используется)
+docker-compose.yml            # Postgres + MinIO (MinIO не используется — фото лежат на диске)
 docker/{dev,prod}/Dockerfile  # образы для деплоя
 .github/workflows/delivery.yml
 ```
@@ -100,12 +117,15 @@ docker/{dev,prod}/Dockerfile  # образы для деплоя
 Источник истины для «использовано занятий» — журнал `attendances`. Никогда не меняй
 `sessionsUsed` напрямую, только через `recountSubscription`.
 
-Результаты заплывов:
+Результаты:
 
-- Время вводится строкой (`32.15`, `1:05.32`), `Results.beforeChange` разбирает его через
-  `parseSwimTime`, нормализует `time` и пишет `timeMs` (мс) — **сравнивать и сортировать только
-  по `timeMs`**, меньше = лучше.
-- Результаты сравниваются только внутри серии «ученик + дистанция + бассейн (25/50 м)».
+- Дисциплина (`distances`) задаёт `measure`: `time` (меньше — лучше), `time_more` (время, больше — лучше),
+  `reps`, `meters` (больше — лучше). У плавательных стилей всегда `time`.
+- Результат вводится строкой в `valueText` (`32.15`, `1:05.32`, `25`, `18.5`); `Results.beforeChange`
+  разбирает его через `parseResultValue`, нормализует `valueText` и пишет число в `value`
+  (мс для времени). **Сравнивать только через `compareValues(a, b, measure)`**, не через `<`.
+- Результаты сравниваются только внутри серии «ученик + дисциплина + бассейн (25/50 м)»; у ОФП
+  (`stroke: "dryland"`) `pool = null`.
 - `StudentProgress` — серверный React-компонент (`type: "ui"` поле), получает `payload`, `id`, `req`
   из пропсов Payload. Путь компонента задаётся относительно `src/modules/admin`
   (`"/components/StudentProgress#StudentProgress"`); после добавления/переименования компонентов —
@@ -127,6 +147,27 @@ docker/{dev,prod}/Dockerfile  # образы для деплоя
 - В кабинете план рендерится `RichText` из `@payloadcms/richtext-lexical/react` (серверно, без JS),
   стили — `.cab-plan` в `cabinet.css`. Ученик видит планы только своих групп.
 
+## Ресепшен и посещаемость
+
+- Отметка на ресепшене = `checkInStudent` (`lib/reception.ts`): находит/создаёт сегодняшнее занятие
+  группы и добавляет ученика в `attendees` с `context: { arrivals: { [studentId]: ISO } }`.
+  `Lessons.afterChange` пишет `arrivedAt` и `lateMinutes` (`lateMinutesFor` — к ближайшему занятию группы
+  по расписанию в этот день недели). Весь поток списания (П1–П9) остаётся тем же.
+- Порог опоздания и окно «сейчас на тренировке» — глобал `club-settings` (`loadClubSettings`).
+- Заморозки/продления/бонусы — массив `subscriptions.adjustments`. В `endDate`/`sessionsTotal`
+  хранится итог; `beforeChange` применяет **разницу** между старым и новым массивом, поэтому повторное
+  сохранение формы ничего не сдвигает. Не меняй `endDate` «вручную» в коде при добавлении строки.
+
+## Геймификация
+
+- Всё считается на лету в `buildGame` (`lib/game.ts`) из посещений, проведённых занятий (с ≥ 1 отмеченным),
+  абонементов и результатов **всего клуба** (`loadGame`), ничего не хранится в БД. Правила — SPEC 4.5–4.7.
+- `game.ts` не зависит от Payload — меняй пороги званий (`TITLES`), опыт (`XP`), награды (`AWARDS`) там же.
+- Кабинет получает рейтинг одним объектом (`RatingData`) и переключает вкладки на клиенте. В нём только
+  имена в рейтинге (`ratingDisplayName`), эмодзи/цвет звания и результаты — без телефонов и заметок.
+- Свои admin-страницы: компонент в `admin.components.views` (путь от `src/modules/admin`), обёрнутый
+  в `AdminPage` (проверка `req.user` + `DefaultTemplate`); после добавления — `yarn generate:importmap`.
+
 ## Кабинет ученика
 
 - Доступ — по секретному токену в URL (`students.accessToken`, 32 символа base64url). Токен
@@ -135,8 +176,12 @@ docker/{dev,prod}/Dockerfile  # образы для деплоя
 - Страница — серверный компонент, данные берутся через Local API (`overrideAccess` по умолчанию),
   REST/GraphQL API для анонимов закрыт (коллекции требуют авторизации). Поле `accessToken`
   дополнительно закрыто на чтение без `req.user`.
-- **В кабинет попадает только то, что явно выбрано в `getCabinet`.** Не передавай в UI целые
-  документы: заметки тренера (`notes`) и служебные поля ученику не показываются.
+- **В кабинет попадает только то, что явно выбрано в `getCabinet`/`getProfile`.** Не передавай в UI целые
+  документы: заметки тренера (`notes`) и служебные поля ученику не показываются. Других учеников ученик
+  видит только в рейтинге (имя, звание, результаты, %).
+- Фото: коллекция `media` закрыта для анонимов; кабинет берёт файл через `/s/<token>/photo`.
+- При `find` с `depth: 1` по результатам/посещениям задавай `select`, иначе подтянется `student`
+  и на каждую строку посчитается «Текущий абонемент» (N+1).
 - Для `/s/*` в `next.config.ts` заданы `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`,
   `Cache-Control: private, no-store`.
 - Вёрстка mobile-first: одна колонка `max-width: 480px`, крупные цифры, липкая навигация по
@@ -183,12 +228,13 @@ docker/{dev,prod}/Dockerfile  # образы для деплоя
 ## Деплой
 
 - Один EC2-сервер, `docker-compose.prod.yml`: `db` (Postgres 16, volume `db-data`), `app`
-  (`docker/prod/Dockerfile`, Next standalone), `caddy` (HTTPS, `docker/prod/Caddyfile`).
+  (`docker/prod/Dockerfile`, Next standalone, фото в volume `media-data` → `/app/media`),
+  `caddy` (HTTPS, `docker/prod/Caddyfile`).
   Настройки — `.env.production` на сервере (шаблон `.env.production.sample`), репозиторий — `~/crm`.
 - CI (`delivery.yml`): lint + `lint:type`; на push в `main` — SSH на сервер, `git reset --hard
   origin/main` и `docker compose ... up -d --build`. Включается переменной `DEPLOY_ENABLED=true`,
   секреты `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`.
-- **Никогда не делай на сервере `docker system prune --volumes` / `docker compose down -v`** — в volume база.
+- **Никогда не делай на сервере `docker system prune --volumes` / `docker compose down -v`** — в volume база и фото.
 
 ## База данных и миграции
 
@@ -201,6 +247,11 @@ docker/{dev,prod}/Dockerfile  # образы для деплоя
   полей коллекций, перед деплоем** создай миграцию:
   `NODE_OPTIONS=--no-deprecation npx -y -p node@22 node node_modules/payload/bin.js migrate:create <name>`
   (через `yarn payload` на Windows + Node 24 падает). Локально dev продолжает работать через push.
+- Переименование колонки с данными `migrate:create` (как и push) спрашивает интерактивно. Делай так:
+  ручная миграция с `ALTER TABLE … RENAME` + копия последнего `.json`-снапшота с переименованными
+  колонками (см. `20261209_120000_results_value`), тот же `RENAME` руками в dev-БД, и только потом
+  `migrate:create` для остального. Проверка, что снапшот совпадает со схемой:
+  `migrate:create check --skip-empty` не должен создать файл.
 - Перед деструктивными операциями с БД делай бэкап: `docker exec ticket-main-db-1 pg_dump -U postgres postgres > backup.sql`.
 - Сброс пароля пользователя админки: пароль хранится как PBKDF2 (sha256, 25000 итераций,
   keylen 512, hex-соль 32 байта) в `users.hash`/`users.salt`; проще всего — через «Забыли пароль»
@@ -214,7 +265,9 @@ docker/{dev,prod}/Dockerfile  # образы для деплоя
   выключены: их автофикс вставлял пустые `@param root0` в код.
 - `jest.config.ts` настроен под jsdom/next-intl; тестов сейчас нет.
 - `.env` (dev) исторически закоммичен в git — в продакшене используй новые секреты.
-- MinIO в `docker-compose.yml` не используется (загрузки файлов сейчас нет).
+- MinIO в `docker-compose.yml` не используется (фото лежат в `./media`, в git не попадают).
+- Рейтинг и награды пересчитываются на каждый запрос кабинета по данным всего клуба — для одной секции
+  это быстро; при сотнях учеников можно добавить кеш (`unstable_cache` на `loadGameInput`).
 - `yarn payload run <script.ts>` на Windows + Node 24 падает (tsx не грузит `node:crypto`). Для
   разовых скриптов с Local API используй временный dev-only route handler и удаляй его после.
 - `.next/types` может содержать устаревшие типы удалённых страниц — при ошибках `tsc` из `.next/`

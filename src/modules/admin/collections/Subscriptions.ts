@@ -1,7 +1,9 @@
 import { APIError, type CollectionConfig } from "payload";
 
 import {
+  ADJUSTMENT_KIND_OPTIONS,
   addDays,
+  adjustmentTotals,
   formatDay,
   getSubscriptionStatus,
   relId,
@@ -67,6 +69,29 @@ export const SubscriptionsCollection: CollectionConfig = {
             null,
             true,
           );
+        }
+
+        // Заморозки/продления сдвигают дату окончания, бонусы добавляют занятия.
+        // В endDate и sessionsTotal всегда хранится итог с учётом всех строк,
+        // поэтому применяем только разницу между старым и новым списком.
+        if (incoming.adjustments !== undefined) {
+          for (const a of incoming.adjustments ?? []) {
+            const amount = a.kind === "bonus" ? a.sessions : a.days;
+            if (!a.date || !amount || amount < 1) {
+              throw new APIError(
+                "В строке заморозки/продления/бонуса укажите дату и количество (≥ 1)",
+                400,
+                null,
+                true,
+              );
+            }
+          }
+          const before = adjustmentTotals(originalDoc?.adjustments);
+          const after = adjustmentTotals(incoming.adjustments);
+          if (after.days !== before.days) {
+            data.endDate = addDays(data.endDate, after.days - before.days).toISOString();
+          }
+          data.sessionsTotal += after.sessions - before.sessions;
         }
         if (new Date(data.endDate) < new Date(data.startDate)) {
           throw new APIError(
@@ -218,6 +243,58 @@ export const SubscriptionsCollection: CollectionConfig = {
               : null,
         ],
       },
+    },
+    {
+      name: "adjustments",
+      type: "array",
+      label: "Заморозки, продления, бонусы",
+      labels: { singular: "Изменение", plural: "Изменения" },
+      admin: {
+        description:
+          "Заморозка и продление сдвигают дату окончания на указанное число дней, " +
+          "бонус добавляет занятия. Во время заморозки пропуски не считаются (для наград).",
+        initCollapsed: false,
+      },
+      fields: [
+        {
+          type: "row",
+          fields: [
+            {
+              name: "kind",
+              type: "select",
+              label: "Что",
+              options: ADJUSTMENT_KIND_OPTIONS,
+              defaultValue: "freeze",
+              required: true,
+            },
+            {
+              name: "date",
+              type: "date",
+              label: "С даты",
+              required: true,
+              defaultValue: () => new Date().toISOString(),
+              admin: {
+                date: { pickerAppearance: "dayOnly", displayFormat: "dd.MM.yyyy" },
+              },
+            },
+            {
+              name: "days",
+              type: "number",
+              label: "Дней",
+              min: 1,
+              admin: { condition: (_, sibling) => sibling?.kind !== "bonus" },
+            },
+            {
+              name: "sessions",
+              type: "number",
+              label: "Занятий",
+              min: 1,
+              admin: { condition: (_, sibling) => sibling?.kind === "bonus" },
+            },
+          ],
+        },
+        { name: "note", type: "text", label: "Причина" },
+      ],
     },
     {
       name: "notes",

@@ -9,6 +9,11 @@ type Sub = NonNullable<Cabinet["subscription"]["active"]>;
 
 const SESSIONS: [string, string, string] = ["занятие", "занятия", "занятий"];
 const DAYS: [string, string, string] = ["день", "дня", "дней"];
+const ADJUSTMENT_LABELS: Record<string, string> = {
+  freeze: "❄️ Заморозка",
+  extend: "📆 Продление",
+  bonus: "🎁 Бонусные занятия",
+};
 
 const ActiveSubscription = ({ sub }: { sub: Sub }) => {
   const percentLeft = sub.total ? Math.round((sub.left / sub.total) * 100) : 0;
@@ -44,6 +49,26 @@ const ActiveSubscription = ({ sub }: { sub: Sub }) => {
         )}
       </div>
       {alert}
+      {sub.adjustments.length > 0 && (
+        <ul className="cab-list cab-adjustments">
+          {sub.adjustments.map((a) => (
+            <li key={a.id}>
+              <div>
+                <div>{ADJUSTMENT_LABELS[a.kind] ?? a.kind}</div>
+                <div className="cab-muted">
+                  с {shortDate(a.date)}
+                  {a.note ? ` · ${a.note}` : ""}
+                </div>
+              </div>
+              <span className="cab-right cab-num cab-good">
+                {a.kind === "bonus"
+                  ? `+${a.sessions} ${plural(a.sessions ?? 0, SESSIONS)}`
+                  : `+${a.days} ${plural(a.days ?? 0, DAYS)}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 };

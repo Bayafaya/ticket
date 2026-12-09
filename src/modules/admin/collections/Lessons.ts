@@ -5,6 +5,7 @@ import {
   dayKeyQueryRange,
   findAvailableSubscription,
   formatDay,
+  lateMinutesFor,
   relId,
   toDayKey,
 } from "../lib/crm";
@@ -31,7 +32,7 @@ export const LessonsCollection: CollectionConfig = {
     defaultColumns: ["date", "group", "hasPlan", "attendees"],
     description:
       "Группа + дата. План тренировки можно написать заранее — ученики увидят его в кабинете. " +
-      "Пришедших отметьте во вкладке «Посещаемость» — у них спишется занятие с абонемента.",
+      "Пришедших отметьте во вкладке «Посещаемость» или на ресепшене — у них спишется занятие с абонемента.",
   },
   defaultSort: "-date",
   hooks: {
@@ -128,9 +129,30 @@ export const LessonsCollection: CollectionConfig = {
       },
     ],
     afterChange: [
-      async ({ doc, req }) => {
+      async ({ doc, req, context }) => {
         const attendees = new Set(uniqueIds(doc.attendees));
         const groupId = relId(doc.group);
+
+        // Отметка на ресепшене передаёт время прихода: { arrivals: { [studentId]: ISO } }
+        const arrivals = (context?.arrivals ?? {}) as Record<string, string>;
+        const schedule =
+          Object.keys(arrivals).length && groupId !== null
+            ? ((
+              await req.payload.findByID({
+                collection: "groups",
+                id: groupId,
+                depth: 0,
+                req,
+              })
+            ).schedule ?? [])
+            : [];
+        const arrivalData = (studentId: string) =>
+          arrivals[studentId]
+            ? {
+              arrivedAt: arrivals[studentId],
+              lateMinutes: lateMinutesFor(schedule, arrivals[studentId]),
+            }
+            : {};
 
         const { docs: existing } = await req.payload.find({
           collection: "attendances",
@@ -157,14 +179,16 @@ export const LessonsCollection: CollectionConfig = {
 
           existingStudents.add(studentId);
 
+          const arrival = attendance.arrivedAt ? {} : arrivalData(studentId);
           if (
             toDayKey(attendance.date) !== toDayKey(doc.date) ||
-            String(relId(attendance.group)) !== String(groupId)
+            String(relId(attendance.group)) !== String(groupId) ||
+            "arrivedAt" in arrival
           ) {
             await req.payload.update({
               collection: "attendances",
               id: attendance.id,
-              data: { date: doc.date, group: groupId as number },
+              data: { date: doc.date, group: groupId as number, ...arrival },
               depth: 0,
               req,
             });
@@ -180,6 +204,7 @@ export const LessonsCollection: CollectionConfig = {
               student: Number(studentId),
               group: groupId as number,
               date: doc.date,
+              ...arrivalData(studentId),
             },
             depth: 0,
             req,

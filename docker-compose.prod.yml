@@ -23,6 +23,9 @@ services:
     image: crm-app:latest
     restart: unless-stopped
     env_file: .env.production
+    volumes:
+      # Фото учеников (коллекция media). Как и db-data — не удалять!
+      - media-data:/app/media
     depends_on:
       db:
         condition: service_healthy
@@ -44,5 +47,6 @@ services:
 
 volumes:
   db-data:
+  media-data:
   caddy-data:
   caddy-config:

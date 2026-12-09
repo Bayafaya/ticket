@@ -8,15 +8,20 @@ import { buildConfig } from "payload";
 import sharp from "sharp";
 
 import { migrations } from "../../migrations";
+import { AnnouncementsCollection } from "./collections/Announcements";
 import { AttendancesCollection } from "./collections/Attendances";
 import { DistancesCollection } from "./collections/Distances";
 import { GroupsCollection } from "./collections/Groups";
 import { LessonsCollection } from "./collections/Lessons";
+import { MediaCollection } from "./collections/Media";
 import { ResultsCollection } from "./collections/Results";
 import { StudentsCollection } from "./collections/Students";
 import { SubscriptionPlansCollection } from "./collections/SubscriptionPlans";
 import { SubscriptionsCollection } from "./collections/Subscriptions";
 import { UsersCollection } from "./collections/Users";
+import { crmEndpoints } from "./endpoints";
+import { ClubInfoGlobal } from "./globals/ClubInfo";
+import { ClubSettingsGlobal } from "./globals/ClubSettings";
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -31,6 +36,14 @@ export default buildConfig({
       titleSuffix: " — CRM тренера",
     },
     dateFormat: "dd.MM.yyyy",
+    components: {
+      beforeNavLinks: ["/components/NavLinks#NavLinks"],
+      views: {
+        reception: { Component: "/views/ReceptionView#ReceptionView", path: "/reception" },
+        bulk: { Component: "/views/BulkView#BulkView", path: "/bulk" },
+        stats: { Component: "/views/StatsView#StatsView", path: "/stats" },
+      },
+    },
   },
   i18n: {
     supportedLanguages: { ru },
@@ -43,10 +56,14 @@ export default buildConfig({
     LessonsCollection,
     AttendancesCollection,
     ResultsCollection,
+    AnnouncementsCollection,
     DistancesCollection,
     SubscriptionPlansCollection,
+    MediaCollection,
     UsersCollection,
   ],
+  globals: [ClubInfoGlobal, ClubSettingsGlobal],
+  endpoints: crmEndpoints,
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || "",
   typescript: {

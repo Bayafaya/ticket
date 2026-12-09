@@ -73,8 +73,10 @@ export interface Config {
     lessons: Lesson;
     attendances: Attendance;
     results: Result;
+    announcements: Announcement;
     distances: Distance;
     'subscription-plans': SubscriptionPlan;
+    media: Media;
     users: User;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
@@ -105,8 +107,10 @@ export interface Config {
     lessons: LessonsSelect<false> | LessonsSelect<true>;
     attendances: AttendancesSelect<false> | AttendancesSelect<true>;
     results: ResultsSelect<false> | ResultsSelect<true>;
+    announcements: AnnouncementsSelect<false> | AnnouncementsSelect<true>;
     distances: DistancesSelect<false> | DistancesSelect<true>;
     'subscription-plans': SubscriptionPlansSelect<false> | SubscriptionPlansSelect<true>;
+    media: MediaSelect<false> | MediaSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -117,8 +121,14 @@ export interface Config {
     defaultIDType: number;
   };
   fallbackLocale: null;
-  globals: {};
-  globalsSelect: {};
+  globals: {
+    'club-info': ClubInfo;
+    'club-settings': ClubSetting;
+  };
+  globalsSelect: {
+    'club-info': ClubInfoSelect<false> | ClubInfoSelect<true>;
+    'club-settings': ClubSettingsSelect<false> | ClubSettingsSelect<true>;
+  };
   locale: null;
   widgets: {
     collections: CollectionsWidget;
@@ -154,13 +164,29 @@ export interface UserAuthOperations {
 export interface Student {
   id: number;
   currentSubscription?: string | null;
+  /**
+   * Ушедшие ученики не показываются в рейтинге
+   */
   isActive?: boolean | null;
+  /**
+   * Аватар в личном кабинете. Видит только сам ученик.
+   */
+  photo?: (number | null) | Media;
+  /**
+   * Когда ученик/родитель расписался в правилах. Пусто — ещё не подписаны.
+   */
+  rulesSignedAt?: string | null;
   accessToken?: string | null;
   fullName: string;
   birthDate?: string | null;
   phone?: string | null;
   parentName?: string | null;
   parentPhone?: string | null;
+  sportRank?: ('y3' | 'y2' | 'y1' | 'r3' | 'r2' | 'r1' | 'kms' | 'ms' | 'msmk') | null;
+  /**
+   * Как ученика видят другие в рейтинге. Пусто — первые два слова из ФИО.
+   */
+  ratingName?: string | null;
   groups?: (number | Group)[] | null;
   notes?: string | null;
   subscriptions?: {
@@ -180,6 +206,34 @@ export interface Student {
   };
   updatedAt: string;
   createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "media".
+ */
+export interface Media {
+  id: number;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+  sizes?: {
+    thumb?: {
+      url?: string | null;
+      width?: number | null;
+      height?: number | null;
+      mimeType?: string | null;
+      filesize?: number | null;
+      filename?: string | null;
+    };
+  };
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -211,7 +265,7 @@ export interface Group {
   createdAt: string;
 }
 /**
- * Группа + дата. План тренировки можно написать заранее — ученики увидят его в кабинете. Пришедших отметьте во вкладке «Посещаемость» — у них спишется занятие с абонемента.
+ * Группа + дата. План тренировки можно написать заранее — ученики увидят его в кабинете. Пришедших отметьте во вкладке «Посещаемость» или на ресепшене — у них спишется занятие с абонемента.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "lessons".
@@ -255,7 +309,7 @@ export interface Lesson {
   createdAt: string;
 }
 /**
- * Журнал заполняется автоматически при отметке учеников на занятии.
+ * Журнал заполняется автоматически: при отметке на занятии или на ресепшене (тогда записывается время прихода и опоздание).
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "attendances".
@@ -267,6 +321,14 @@ export interface Attendance {
   group?: (number | null) | Group;
   lesson?: (number | null) | Lesson;
   subscription?: (number | null) | Subscription;
+  /**
+   * Заполняется при отметке на ресепшене
+   */
+  arrivedAt?: string | null;
+  /**
+   * Относительно начала занятия группы по расписанию
+   */
+  lateMinutes?: number | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -293,6 +355,19 @@ export interface Subscription {
   sessionsUsed?: number | null;
   sessionsLeft?: number | null;
   status?: string | null;
+  /**
+   * Заморозка и продление сдвигают дату окончания на указанное число дней, бонус добавляет занятия. Во время заморозки пропуски не считаются (для наград).
+   */
+  adjustments?:
+    | {
+        kind: 'freeze' | 'extend' | 'bonus';
+        date: string;
+        days?: number | null;
+        sessions?: number | null;
+        note?: string | null;
+        id?: string | null;
+      }[]
+    | null;
   notes?: string | null;
   attendances?: {
     docs?: (number | Attendance)[];
@@ -316,7 +391,7 @@ export interface SubscriptionPlan {
   createdAt: string;
 }
 /**
- * Время ученика на дистанции. Динамика по каждой дистанции — в карточке ученика, вкладка «Результаты».
+ * Результаты учеников по дисциплинам: время заплыва, количество раз, метры. Из них строится рейтинг в кабинете; динамика — в карточке ученика, вкладка «Результаты».
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "results".
@@ -328,30 +403,92 @@ export interface Result {
   distance: number | Distance;
   date: string;
   /**
-   * мин:сек.сотые или сек.сотые
+   * Время: 32.15 или 1:05.32 · раз: 25 · метры: 18.5
    */
-  time: string;
-  pool: '25' | '50';
+  valueText: string;
+  /**
+   * Для ОФП не нужен
+   */
+  pool?: ('25' | '50') | null;
   kind: 'training' | 'competition';
-  timeMs?: number | null;
+  value?: number | null;
   change?: string | null;
   notes?: string | null;
   updatedAt: string;
   createdAt: string;
 }
 /**
+ * Заплывы, упражнения и ОФП, по которым строится рейтинг. Новая дисциплина сразу появляется у учеников в рейтинге и в прогрессе «Пройдено дисциплин».
+ *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "distances".
  */
 export interface Distance {
   id: number;
   /**
-   * Заполняется автоматически, например «100 м в/с»
+   * Заполняется автоматически: «100 м в/с», «25 м ноги кролем», «Отжимания»
    */
   name?: string | null;
-  length: number;
-  stroke: 'freestyle' | 'backstroke' | 'breaststroke' | 'butterfly' | 'medley';
+  /**
+   * Вкладка, в которой дисциплина видна в рейтинге
+   */
+  stroke: 'freestyle' | 'backstroke' | 'breaststroke' | 'butterfly' | 'medley' | 'drill' | 'dryland';
+  /**
+   * Обязательна для заплывов; для ОФП — по желанию (бег 1000 м)
+   */
+  length?: number | null;
+  /**
+   * Для упражнений и ОФП обязательно. Для заплыва — пусто.
+   */
+  title?: string | null;
+  /**
+   * У заплывов всегда время (меньше — лучше)
+   */
+  measure?: ('time' | 'time_more' | 'reps' | 'meters') | null;
+  /**
+   * Выключенная дисциплина не предлагается при вводе результата и не входит в рейтинг.
+   */
   isActive?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Появляются в личном кабинете у выбранных учеников. Задание с дисциплиной засчитывается автоматически, когда у ученика появится результат в ней.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "announcements".
+ */
+export interface Announcement {
+  id: number;
+  kind: 'news' | 'task';
+  title: string;
+  body?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * Необязательно. Задание отметится выполненным, когда у ученика появится результат в этой дисциплине с даты публикации.
+   */
+  distance?: (number | null) | Distance;
+  audience: 'all' | 'groups' | 'students';
+  groups?: (number | Group)[] | null;
+  students?: (number | Student)[] | null;
+  publishAt: string;
+  /**
+   * Включительно. Пусто — пока не удалите.
+   */
+  until?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -430,12 +567,20 @@ export interface PayloadLockedDocument {
         value: number | Result;
       } | null)
     | ({
+        relationTo: 'announcements';
+        value: number | Announcement;
+      } | null)
+    | ({
         relationTo: 'distances';
         value: number | Distance;
       } | null)
     | ({
         relationTo: 'subscription-plans';
         value: number | SubscriptionPlan;
+      } | null)
+    | ({
+        relationTo: 'media';
+        value: number | Media;
       } | null)
     | ({
         relationTo: 'users';
@@ -490,12 +635,16 @@ export interface PayloadMigration {
 export interface StudentsSelect<T extends boolean = true> {
   currentSubscription?: T;
   isActive?: T;
+  photo?: T;
+  rulesSignedAt?: T;
   accessToken?: T;
   fullName?: T;
   birthDate?: T;
   phone?: T;
   parentName?: T;
   parentPhone?: T;
+  sportRank?: T;
+  ratingName?: T;
   groups?: T;
   notes?: T;
   subscriptions?: T;
@@ -538,6 +687,16 @@ export interface SubscriptionsSelect<T extends boolean = true> {
   sessionsUsed?: T;
   sessionsLeft?: T;
   status?: T;
+  adjustments?:
+    | T
+    | {
+        kind?: T;
+        date?: T;
+        days?: T;
+        sessions?: T;
+        note?: T;
+        id?: T;
+      };
   notes?: T;
   attendances?: T;
   updatedAt?: T;
@@ -570,6 +729,8 @@ export interface AttendancesSelect<T extends boolean = true> {
   group?: T;
   lesson?: T;
   subscription?: T;
+  arrivedAt?: T;
+  lateMinutes?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -582,12 +743,29 @@ export interface ResultsSelect<T extends boolean = true> {
   student?: T;
   distance?: T;
   date?: T;
-  time?: T;
+  valueText?: T;
   pool?: T;
   kind?: T;
-  timeMs?: T;
+  value?: T;
   change?: T;
   notes?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "announcements_select".
+ */
+export interface AnnouncementsSelect<T extends boolean = true> {
+  kind?: T;
+  title?: T;
+  body?: T;
+  distance?: T;
+  audience?: T;
+  groups?: T;
+  students?: T;
+  publishAt?: T;
+  until?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -597,8 +775,10 @@ export interface ResultsSelect<T extends boolean = true> {
  */
 export interface DistancesSelect<T extends boolean = true> {
   name?: T;
-  length?: T;
   stroke?: T;
+  length?: T;
+  title?: T;
+  measure?: T;
   isActive?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -614,6 +794,37 @@ export interface SubscriptionPlansSelect<T extends boolean = true> {
   isActive?: T;
   updatedAt?: T;
   createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "media_select".
+ */
+export interface MediaSelect<T extends boolean = true> {
+  updatedAt?: T;
+  createdAt?: T;
+  url?: T;
+  thumbnailURL?: T;
+  filename?: T;
+  mimeType?: T;
+  filesize?: T;
+  width?: T;
+  height?: T;
+  focalX?: T;
+  focalY?: T;
+  sizes?:
+    | T
+    | {
+        thumb?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+      };
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -677,6 +888,118 @@ export interface PayloadMigrationsSelect<T extends boolean = true> {
   batch?: T;
   updatedAt?: T;
   createdAt?: T;
+}
+/**
+ * Показывается в личном кабинете в разделе «Инфо». Пустые вкладки не показываются.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "club-info".
+ */
+export interface ClubInfo {
+  id: number;
+  rules?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  competitions?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  calendar?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  contacts?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "club-settings".
+ */
+export interface ClubSetting {
+  id: number;
+  /**
+   * 0 — пришёл позже начала занятия хотя бы на минуту = опоздал. 5 — даётся 5 минут.
+   */
+  lateGraceMinutes?: number | null;
+  /**
+   * Сколько минут после отметки на ресепшене ученик считается в бассейне.
+   */
+  presenceMinutes?: number | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "club-info_select".
+ */
+export interface ClubInfoSelect<T extends boolean = true> {
+  rules?: T;
+  competitions?: T;
+  calendar?: T;
+  contacts?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "club-settings_select".
+ */
+export interface ClubSettingsSelect<T extends boolean = true> {
+  lateGraceMinutes?: T;
+  presenceMinutes?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

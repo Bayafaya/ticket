@@ -6,11 +6,13 @@ import { cache } from "react";
 import { isValidAccessToken } from "@/modules/admin/lib/accessToken";
 import {
   daysBetween,
+  formatClock,
   getSubscriptionStatus,
   relId,
   toDayKey,
   WEEKDAY_OPTIONS,
 } from "@/modules/admin/lib/crm";
+import { loadClubSettings } from "@/modules/admin/lib/gameData";
 import { buildResultSeries } from "@/modules/admin/lib/progress";
 import config from "@payload-config";
 
@@ -53,7 +55,7 @@ export const getCabinet = cache(async (token: string) => {
   const today = toDayKey(new Date());
   const monthStart = `${today.slice(0, 7)}-01`;
 
-  const [groups, subscriptions, results, visits] = await Promise.all([
+  const [groups, subscriptions, results, visits, settings] = await Promise.all([
     groupIds.length
       ? payload.find({
         collection: "groups",
@@ -76,6 +78,8 @@ export const getCabinet = cache(async (token: string) => {
       sort: ["date", "id"],
       depth: 1,
       pagination: false,
+      // Только дисциплина: populate ученика лишний (и запускает «Текущий абонемент»)
+      select: { date: true, value: true, kind: true, pool: true, distance: true },
     }),
     payload.find({
       collection: "attendances",
@@ -83,7 +87,9 @@ export const getCabinet = cache(async (token: string) => {
       sort: "-date",
       depth: 1,
       limit: RECENT_VISITS,
+      select: { date: true, group: true, arrivedAt: true, lateMinutes: true },
     }),
+    loadClubSettings(payload),
   ]);
 
   const weekdayOrder = (v: string) => WEEKDAY_OPTIONS.findIndex((w) => w.value === v);
@@ -100,6 +106,14 @@ export const getCabinet = cache(async (token: string) => {
       left,
       status,
       daysLeft: s.endDate ? daysBetween(today, toDayKey(s.endDate)) : null,
+      adjustments: (s.adjustments ?? []).map((a) => ({
+        id: a.id ?? `${a.kind}-${a.date}`,
+        kind: a.kind,
+        date: a.date,
+        days: a.days ?? null,
+        sessions: a.sessions ?? null,
+        note: a.note ?? null,
+      })),
     };
   });
 
@@ -111,7 +125,7 @@ export const getCabinet = cache(async (token: string) => {
   const upcoming = subs.filter((s) => s.status === "upcoming");
 
   return {
-    student: { fullName: student.fullName },
+    student: { id: student.id, fullName: student.fullName },
     groups: (groups?.docs ?? [])
       .filter((g) => g.isActive !== false)
       .map((g) => ({
@@ -140,6 +154,8 @@ export const getCabinet = cache(async (token: string) => {
         id: v.id,
         date: v.date,
         group: typeof v.group === "object" && v.group ? v.group.name : null,
+        arrived: v.arrivedAt ? formatClock(v.arrivedAt) : null,
+        late: (v.lateMinutes ?? 0) > settings.lateGraceMinutes ? v.lateMinutes : null,
       })),
     },
   };

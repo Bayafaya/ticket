@@ -13,6 +13,9 @@
 # testing
 /coverage
 
+# загруженные файлы (коллекция media)
+/media
+
 # next.js
 /.next/
 /out/

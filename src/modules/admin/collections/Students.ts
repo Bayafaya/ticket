@@ -2,6 +2,7 @@ import type { CollectionConfig } from "payload";
 
 import { generateAccessToken, isValidAccessToken } from "../lib/accessToken";
 import { formatDay, getSubscriptionStatus, toDayKey } from "../lib/crm";
+import { SPORT_RANK_OPTIONS } from "../lib/game";
 
 export const StudentsCollection: CollectionConfig = {
   slug: "students",
@@ -14,6 +15,7 @@ export const StudentsCollection: CollectionConfig = {
       "phone",
       "groups",
       "currentSubscription",
+      "rulesSignedAt",
       "isActive",
     ],
     listSearchableFields: ["fullName", "phone", "parentName", "parentPhone"],
@@ -98,7 +100,30 @@ export const StudentsCollection: CollectionConfig = {
       type: "checkbox",
       label: "Занимается",
       defaultValue: true,
-      admin: { position: "sidebar" },
+      admin: {
+        position: "sidebar",
+        description: "Ушедшие ученики не показываются в рейтинге",
+      },
+    },
+    {
+      name: "photo",
+      type: "upload",
+      label: "Фото",
+      relationTo: "media",
+      admin: {
+        position: "sidebar",
+        description: "Аватар в личном кабинете. Видит только сам ученик.",
+      },
+    },
+    {
+      name: "rulesSignedAt",
+      type: "date",
+      label: "Правила подписаны",
+      admin: {
+        position: "sidebar",
+        description: "Когда ученик/родитель расписался в правилах. Пусто — ещё не подписаны.",
+        date: { pickerAppearance: "dayOnly", displayFormat: "dd.MM.yyyy" },
+      },
     },
     {
       // Секрет личной ссылки /s/<token>. Не unique: добавление unique-ограничения
@@ -154,6 +179,27 @@ export const StudentsCollection: CollectionConfig = {
               ],
             },
             {
+              type: "row",
+              fields: [
+                {
+                  name: "sportRank",
+                  type: "select",
+                  label: "Разряд",
+                  options: SPORT_RANK_OPTIONS,
+                },
+                {
+                  name: "ratingName",
+                  type: "text",
+                  label: "Имя в рейтинге",
+                  admin: {
+                    placeholder: "Алим К.",
+                    description:
+                      "Как ученика видят другие в рейтинге. Пусто — первые два слова из ФИО.",
+                  },
+                },
+              ],
+            },
+            {
               name: "groups",
               type: "relationship",
               label: "Группы",
@@ -194,7 +240,7 @@ export const StudentsCollection: CollectionConfig = {
               collection: "attendances",
               on: "student",
               defaultSort: "-date",
-              admin: { defaultColumns: ["date", "group", "subscription"] },
+              admin: { defaultColumns: ["date", "group", "arrivedAt", "lateMinutes", "subscription"] },
             },
           ],
         },
@@ -218,7 +264,7 @@ export const StudentsCollection: CollectionConfig = {
               on: "student",
               defaultSort: "-date",
               admin: {
-                defaultColumns: ["date", "distance", "time", "pool", "kind", "change"],
+                defaultColumns: ["date", "distance", "valueText", "pool", "kind", "change"],
               },
             },
           ],
