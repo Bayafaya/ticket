@@ -7,7 +7,8 @@
 
 CRM для тренера по плаванию: ученики, группы, абонементы (N занятий за M дней, заморозки), отметка
 посещений (тренером или на ресепшене с временем прихода) со списанием занятий с абонемента, результаты
-по дисциплинам и их динамика, **геймификация для детей**: рейтинги, звания, награды.
+по дисциплинам и их динамика, очки World Aquatics с калькулятором, **геймификация для детей**: рейтинги,
+звания, награды.
 
 Две части в одном Next.js-приложении:
 
@@ -80,16 +81,22 @@ src/
     globals/
       ClubInfo.ts             # «Информация для учеников»: правила, соревнования, календарный план, контакты
       ClubSettings.ts         # «Настройки секции»: порог опоздания, сколько минут «на тренировке»
+      WaPoints.ts             # «Очки World Aquatics»: таблицы базовых времён (бассейн × пол × «действует с») + калькулятор
     endpoints.ts              # POST /api/reception/check-in|undo, /api/bulk/subscriptions (только для req.user)
     views/                    # свои страницы админки: AdminPage (обёртка DefaultTemplate), Reception*, Bulk*, StatsView
     components/
       StudentProgress.tsx     # серверный компонент «Динамика» на вкладке «Результаты» ученика
       StudentAccessLink.tsx   # клиентский компонент поля accessToken: копировать/перевыпустить ссылку
       NavLinks.tsx            # группа меню «Работа» (beforeNavLinks): Ресепшен, Массовые действия, Статистика,
-                              #   Проверка результатов (N) — счётчик через REST /api/results/count
+                              #   Проверка результатов (N) — счётчик через REST /api/results/count, Калькулятор очков
+      WaCalculator.tsx        # КЛИЕНТСКИЙ калькулятор очков WA — общий для админки (custom.scss) и кабинета (cabinet.css)
+      WaCalculatorField.tsx   # ui-поле глобала wa-points: калькулятор по сохранённым таблицам
+      WaTableRowLabel.tsx     # заголовок строки таблицы: «25 м · мужчины · с 01.09.2026»
     lib/crm.ts                # общая бизнес-логика: даты, статусы, подбор и пересчёт абонемента, заморозки, опоздание
     lib/access.ts             # роли пользователей (admin / staff), isAdminUser, adminOnlyField
     lib/swim.ts               # разделы, measure (время/раз/метры), парсинг/форматирование/сравнение результатов
+    lib/waPoints.ts           # ЧИСТАЯ логика очков World Aquatics (и для браузера): формула, дистанции, встроенные таблицы
+    lib/waPointsData.ts       # загрузка таблиц из глобала (loadWaTables) и пересчёт results.waPoints (recomputeWaPoints)
     lib/progress.tsx          # серии результатов (buildResultSeries) и Sparkline — общие для админки и кабинета
     lib/game.ts               # ЧИСТАЯ логика игры: звания, опыт, награды, рейтинги (buildGame)
     lib/gameData.ts           # загрузка данных всего клуба для buildGame (loadGame), настройки секции
@@ -150,6 +157,24 @@ docker/{dev,prod}/Dockerfile  # образы для деплоя
   `yarn generate:importmap`. Стили — inline с CSS-переменными темы Payload (`--theme-elevation-*`,
   `--theme-success-500`, `--theme-error-500`), чтобы работала тёмная тема.
 
+Очки World Aquatics (SPEC 3.13):
+
+- `P = ⌊1000 · (B/T)³⌋`, B и T в сотых; считается в BigInt (`waPoints`) — без ошибок плавающей точки.
+  Сверено со всеми ячейками официальных PDF 2026: расходится только там, где T/B ровно 1.25 или 1.111…
+  (таблицы сгенерированы во float и дают на 1 очко меньше) — это ожидаемо, не «чините».
+- Очки только у плавательных стилей без `title`, с длиной из `WA_EVENTS` (100 к/п — только 25 м), при
+  указанном `students.gender` и бассейне 25/50. Таблица — `pickWaTable`: последняя с `validFrom` ≤ дня
+  результата, иначе самая ранняя.
+- `results.waPoints` **хранится** (сортировка списка) и руками не меняется: считает `Results.beforeChange`;
+  `recomputeWaPoints(req, { where })` пересчитывает при смене пола (`Students.afterChange`), стиля/длины/
+  названия дисциплины (`Distances.afterChange`) и таблиц (`afterChange` глобала). Он обновляет через
+  `context: { waPointsOnly: true }` — тогда `Results.beforeChange` больше ничего не трогает.
+- Таблицы: глобал `wa-points`, массив `tables` (времена текстом). Пустой массив → `afterRead` подставляет
+  `BUILTIN_WA_TABLES` (их же берёт `loadWaTables`), так что «из коробки» очки есть. Хуки глобала идут
+  **до** проверки полей — неразобранное время не затирать, иначе тренер увидит не ту ошибку.
+- Новые таблицы World Aquatics выходят раз в год (25 м — с 01.09, 50 м — с 01.01): тренер добавляет их сам
+  в админке; при желании допишите их и в `BUILTIN_WA_TABLES`.
+
 ## Планы тренировок
 
 - План живёт в **занятии** (`lessons.plan`, Lexical richText без upload/relationship/blocks) +
@@ -182,7 +207,7 @@ docker/{dev,prod}/Dockerfile  # образы для деплоя
   («Сотрудник»). Пустая роль = admin (`isAdminUser`), чтобы никого не запереть.
 - Только admin: `subscriptions.endDate/sessionsTotal/sessionsUsedBefore` (update), `graceDays` и
   `adjustments` (create + update), `users.role`, создание/удаление пользователей, `/admin/bulk` и
-  `POST /api/bulk/subscriptions`. Сделано field-level `access` (`adminOnlyField`): Payload применяет его
+  `POST /api/bulk/subscriptions`, изменение глобала `wa-points` (таблицы очков). Сделано field-level `access` (`adminOnlyField`): Payload применяет его
   в `beforeValidate` полей **до** `beforeChange` коллекции и при отказе подставляет старое значение,
   поэтому хуки видят исходные данные. Local API (`overrideAccess: true`) права не проверяет —
   в эндпоинтах проверяй `isAdminUser(req.user)` сам.

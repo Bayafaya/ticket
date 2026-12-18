@@ -9,6 +9,8 @@ export type ResultPoint = {
   /** Мс для времени, раз, метры — см. measure серии. */
   value: number;
   kind: string;
+  /** Очки World Aquatics (только у официальных дистанций и при указанном поле). */
+  waPoints: number | null;
 };
 
 export type ResultSeries = {
@@ -32,6 +34,7 @@ type ResultDoc = {
   value?: number | null;
   kind: string;
   pool?: string | null;
+  waPoints?: number | null;
   distance:
     | number
     | {
@@ -77,7 +80,13 @@ export const buildResultSeries = (docs: ResultDoc[]): ResultSeries[] => {
         points: [],
       });
     }
-    map.get(key)!.points.push({ id: r.id, date: r.date, value: r.value, kind: r.kind });
+    map.get(key)!.points.push({
+      id: r.id,
+      date: r.date,
+      value: r.value,
+      kind: r.kind,
+      waPoints: r.waPoints ?? null,
+    });
   }
 
   return [...map.entries()]

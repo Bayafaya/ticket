@@ -21,6 +21,8 @@ import { LinkFeatureClient as LinkFeatureClient_e70f5e05f09f93e00b997edb1ef0c864
 import { BlockquoteFeatureClient as BlockquoteFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { HorizontalRuleFeatureClient as HorizontalRuleFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { InlineToolbarFeatureClient as InlineToolbarFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
+import { WaCalculatorField as WaCalculatorField_87136f89452e33fbaa6d9dd4541c7345 } from '../../../modules/admin/components/WaCalculatorField'
+import { WaTableRowLabel as WaTableRowLabel_992c04c68ffaadb884d4c2d7e80f4764 } from '../../../modules/admin/components/WaTableRowLabel'
 import { NavLinks as NavLinks_81af12b52b4dd603ece34338c3ddc417 } from '../../../modules/admin/components/NavLinks'
 import { ReceptionView as ReceptionView_6a78064f090f8cdf02a25ad6a6de8677 } from '../../../modules/admin/views/ReceptionView'
 import { BulkView as BulkView_6c09e4ed716da5b5cf16b6d0a5446e78 } from '../../../modules/admin/views/BulkView'
@@ -52,6 +54,8 @@ export const importMap = {
   "@payloadcms/richtext-lexical/client#BlockquoteFeatureClient": BlockquoteFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#HorizontalRuleFeatureClient": HorizontalRuleFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#InlineToolbarFeatureClient": InlineToolbarFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
+  "/components/WaCalculatorField#WaCalculatorField": WaCalculatorField_87136f89452e33fbaa6d9dd4541c7345,
+  "/components/WaTableRowLabel#WaTableRowLabel": WaTableRowLabel_992c04c68ffaadb884d4c2d7e80f4764,
   "/components/NavLinks#NavLinks": NavLinks_81af12b52b4dd603ece34338c3ddc417,
   "/views/ReceptionView#ReceptionView": ReceptionView_6a78064f090f8cdf02a25ad6a6de8677,
   "/views/BulkView#BulkView": BulkView_6c09e4ed716da5b5cf16b6d0a5446e78,

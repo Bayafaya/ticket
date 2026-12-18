@@ -2,6 +2,10 @@
 
 import React, { useActionState, useEffect, useMemo, useState } from "react";
 
+import { plural } from "@/modules/admin/lib/crm";
+import { parseSwimTime } from "@/modules/admin/lib/swim";
+import { computeWaPoints } from "@/modules/admin/lib/waPoints";
+
 import type { ResultFormState } from "../actions";
 import type { Cabinet } from "../getCabinet";
 
@@ -23,6 +27,17 @@ export const ResultForm = ({ data, submit }: Props) => {
   const [comment, setComment] = useState("");
 
   const selected = data.disciplines.find((d) => String(d.id) === distance) ?? null;
+  // Подсказка «≈ 286 очков» — тем же расчётом, что и на сервере
+  const waPoints = selected?.isTime
+    ? computeWaPoints({
+      tables: data.wa.tables,
+      gender: data.wa.gender,
+      pool,
+      distance: selected,
+      valueMs: parseSwimTime(value),
+      day: date || data.today,
+    })
+    : null;
 
   // Разделы в порядке вкладок рейтинга: В/с, Н/с, …, ОФП
   const sections = useMemo(() => {
@@ -79,7 +94,14 @@ export const ResultForm = ({ data, submit }: Props) => {
             value={value}
             onChange={(e) => setValue(e.target.value)}
           />
-          {selected && <small>{selected.hint}</small>}
+          {selected && (
+            <small>
+              {selected.hint}
+              {waPoints !== null && (
+                <b className="cab-wa"> · это {waPoints} {plural(waPoints, ["очко", "очка", "очков"])}</b>
+              )}
+            </small>
+          )}
         </label>
 
         <div className="cab-form-row">

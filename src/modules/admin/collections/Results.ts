@@ -1,6 +1,6 @@
 import { APIError, type CollectionConfig, type PayloadRequest } from "payload";
 
-import { formatDay, relId } from "../lib/crm";
+import { formatDay, relId, toDayKey } from "../lib/crm";
 import {
   compareValues,
   formatResultDiff,
@@ -14,8 +14,16 @@ import {
   RESULT_SOURCE_OPTIONS,
   toMeasure,
 } from "../lib/swim";
+import { computeWaPoints } from "../lib/waPoints";
+import { loadWaTables } from "../lib/waPointsData";
 
-type DistanceInfo = { name: string; measure: Measure; stroke: string };
+type DistanceInfo = {
+  name: string;
+  measure: Measure;
+  stroke: string;
+  length: number | null;
+  title: string | null;
+};
 
 /** Дисциплина результата (с кешем на время запроса — список результатов читает её для каждой строки). */
 const loadDistance = async (
@@ -33,7 +41,18 @@ const loadDistance = async (
     const d = await req.payload
       .findByID({ collection: "distances", id, depth: 0, req })
       .catch(() => null);
-    cache.set(key, d ? { name: d.name ?? "", measure: toMeasure(d.measure), stroke: d.stroke } : null);
+    cache.set(
+      key,
+      d
+        ? {
+          name: d.name ?? "",
+          measure: toMeasure(d.measure),
+          stroke: d.stroke,
+          length: d.length ?? null,
+          title: d.title ?? null,
+        }
+        : null,
+    );
   }
   return cache.get(key) ?? null;
 };
@@ -44,7 +63,7 @@ export const ResultsCollection: CollectionConfig = {
   admin: {
     useAsTitle: "title",
     group: "CRM",
-    defaultColumns: ["date", "student", "distance", "valueText", "pool", "change", "approved"],
+    defaultColumns: ["date", "student", "distance", "valueText", "pool", "waPoints", "change", "approved"],
     description:
       "Результаты учеников по дисциплинам: время заплыва, количество раз, метры. " +
       "Из них строится рейтинг в кабинете; динамика — в карточке ученика, вкладка «Результаты». " +
@@ -54,7 +73,10 @@ export const ResultsCollection: CollectionConfig = {
   defaultSort: "-date",
   hooks: {
     beforeChange: [
-      async ({ data: incoming, originalDoc, req }) => {
+      async ({ data: incoming, originalDoc, req, context }) => {
+        // Пересчёт очков (recomputeWaPoints) — остальное не трогаем
+        if (context.waPointsOnly) return incoming;
+
         const data = { ...(originalDoc ?? {}), ...incoming };
 
         const studentId = relId(data.student);
@@ -83,12 +105,22 @@ export const ResultsCollection: CollectionConfig = {
         }
 
         const valueText = formatResultValue(value, measure);
+        // На суше бассейн не имеет смысла
+        const pool = isDryland(distance?.stroke) ? null : (data.pool ?? "25");
+        const waPoints = computeWaPoints({
+          tables: await loadWaTables(req.payload, req),
+          gender: student?.gender,
+          pool,
+          distance,
+          valueMs: value,
+          day: toDayKey(data.date ?? new Date()),
+        });
         return {
           ...incoming,
           valueText,
           value,
-          // На суше бассейн не имеет смысла
-          pool: isDryland(distance?.stroke) ? null : (data.pool ?? "25"),
+          pool,
+          waPoints,
           title: `${student?.fullName ?? "—"} · ${distance?.name ?? "—"} · ${valueText} · ${formatDay(
             data.date,
           )}`,
@@ -224,6 +256,20 @@ export const ResultsCollection: CollectionConfig = {
             return `${formatResultDiff(data.value - prev.value, measure)} (${word})`;
           },
         ],
+      },
+    },
+    {
+      // Хранится, чтобы сортировать список по очкам. Пересчитывается в beforeChange и в
+      // recomputeWaPoints (смена пола ученика, дисциплины, таблиц) — руками не меняется.
+      name: "waPoints",
+      type: "number",
+      label: "Очки WA",
+      admin: {
+        readOnly: true,
+        position: "sidebar",
+        description:
+          "Очки World Aquatics — считаются сами по таблице, действовавшей в день заплыва. " +
+          "Пусто, если у ученика не указан пол или дистанция не официальная (25 м, упражнения, ОФП).",
       },
     },
     {

@@ -7,6 +7,7 @@ import {
   STROKE_OPTIONS,
   toMeasure,
 } from "../lib/swim";
+import { recomputeWaPoints } from "../lib/waPointsData";
 
 const fail = (message: string) => new APIError(message, 400, null, true);
 
@@ -69,6 +70,18 @@ export const DistancesCollection: CollectionConfig = {
         if (docs.length) throw fail(`Дисциплина «${name}» уже существует`);
 
         return { ...incoming, name, measure, title: data.title?.trim() || null };
+      },
+    ],
+    afterChange: [
+      async ({ doc, previousDoc, operation, req }) => {
+        // Очки World Aquatics зависят от стиля и длины
+        const changed = (["stroke", "length", "title"] as const).some(
+          (k) => (previousDoc?.[k] ?? null) !== (doc[k] ?? null),
+        );
+        if (operation === "update" && changed) {
+          await recomputeWaPoints(req, { where: { distance: { equals: doc.id } } });
+        }
+        return doc;
       },
     ],
     beforeDelete: [

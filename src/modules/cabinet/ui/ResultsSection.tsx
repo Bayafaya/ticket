@@ -1,5 +1,7 @@
 import React from "react";
 
+import { WaCalculator } from "@/modules/admin/components/WaCalculator";
+import { plural } from "@/modules/admin/lib/crm";
 import { type ResultSeries, Sparkline } from "@/modules/admin/lib/progress";
 import {
   compareValues,
@@ -25,6 +27,16 @@ const Diff = ({ a, b, m, label }: { a: number; b: number; m: Measure; label: str
   </li>
 );
 
+const POINTS: [string, string, string] = ["очко", "очка", "очков"];
+
+/** «286 очков» — очки World Aquatics результата. */
+const WaPoints = ({ value }: { value: number | null }) =>
+  value === null ? null : (
+    <span className="cab-wa" title="Очки World Aquatics: 1000 — мировой рекорд">
+      {value} {plural(value, POINTS)}
+    </span>
+  );
+
 const Series = ({ s }: { s: ResultSeries }) => {
   const { points, first, last, prev, best, isRecord, measure: m } = s;
   const fmt = (v: number) => formatResultWithUnit(v, m);
@@ -48,6 +60,8 @@ const Series = ({ s }: { s: ResultSeries }) => {
       </div>
       <div className="cab-muted">
         {shortDate(last.date)} · {points.length === 1 ? "первый замер" : `замеров: ${points.length}`}
+        {last.waPoints !== null && " · "}
+        <WaPoints value={last.waPoints} />
       </div>
 
       {points.length > 1 && (
@@ -91,6 +105,8 @@ const Series = ({ s }: { s: ResultSeries }) => {
                     </div>
                     <div className="cab-muted">
                       {shortDate(p.date)} · {p.kind === "competition" ? "соревнование" : "тренировка"}
+                      {p.waPoints !== null && " · "}
+                      <WaPoints value={p.waPoints} />
                     </div>
                   </div>
                   <span className={`cab-right cab-num ${older ? diffClass(p.value, older.value, m) : ""}`}>
@@ -126,6 +142,8 @@ const PendingResults = ({
             </div>
             <div className="cab-muted">
               {shortDate(r.date)} · {r.kind === "competition" ? "соревнование" : "тренировка"}
+              {r.waPoints !== null && " · "}
+              <WaPoints value={r.waPoints} />
             </div>
           </div>
           <div className="cab-right cab-pending-actions">
@@ -163,5 +181,19 @@ export const ResultsSection = ({
     )}
     {form.pending.length > 0 && <PendingResults token={token} pending={form.pending} />}
     <ResultForm data={form} submit={submitResult.bind(null, token)} />
+    <details className="cab-details cab-add" id="points">
+      <summary>🧮 Калькулятор очков</summary>
+      <p className="cab-muted cab-calc-intro">
+        Очки World Aquatics показывают, насколько результат близок к мировому рекорду: рекорд — 1000
+        очков. По ним можно сравнивать разные стили и дистанции.
+        {!form.wa.gender && " Очки у ваших результатов появятся, когда тренер отметит в карточке пол."}
+      </p>
+      <WaCalculator
+        tables={form.wa.tables}
+        today={form.today}
+        defaultGender={form.wa.gender}
+        className="cab-form"
+      />
+    </details>
   </section>
 );

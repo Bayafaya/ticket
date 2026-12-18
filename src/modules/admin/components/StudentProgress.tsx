@@ -42,6 +42,11 @@ const SeriesCard = ({ s }: { s: ResultSeries }) => {
           </div>
           <div style={{ marginTop: 6, fontSize: 22, fontWeight: 700 }}>
             {fmt(last.value)}{" "}
+            {last.waPoints !== null && (
+              <span style={{ color: MUTED, fontSize: 14, fontWeight: 600 }}>
+                · {last.waPoints} оч. WA
+              </span>
+            )}{" "}
             {isRecord && <span style={{ color: GOOD, fontSize: 13 }}>личный рекорд</span>}
           </div>
           <div style={{ color: MUTED, fontSize: 13 }}>
@@ -91,6 +96,9 @@ const SeriesCard = ({ s }: { s: ResultSeries }) => {
                   <tr key={p.id}>
                     <td style={cell}>{formatDay(p.date)}</td>
                     <td style={{ ...cell, fontWeight: 600 }}>{fmt(p.value)}</td>
+                    <td style={{ ...cell, color: MUTED }}>
+                      {p.waPoints !== null ? `${p.waPoints} оч.` : ""}
+                    </td>
                     <td style={cell}>
                       {older ? <Diff a={p.value} b={older.value} measure={measure} /> : "—"}
                     </td>
@@ -122,7 +130,7 @@ export const StudentProgress = async ({ id, payload, req }: UIFieldServerProps) 
     depth: 1,
     pagination: false,
     // student не нужен — не подтягиваем (иначе на каждый результат считается «Текущий абонемент»)
-    select: { date: true, value: true, kind: true, pool: true, distance: true },
+    select: { date: true, value: true, kind: true, pool: true, distance: true, waPoints: true },
     req,
   });
 

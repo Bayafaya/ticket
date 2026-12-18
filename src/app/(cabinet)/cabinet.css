@@ -1098,7 +1098,8 @@ details.cab-details[open] > summary::after {
   font-size: 14px;
   color: var(--muted);
 }
-.cab-form-row {
+.cab-form-row,
+.wa-calc-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 12px;
@@ -1171,4 +1172,52 @@ details.cab-details[open] > summary::after {
   font: inherit;
   font-size: 13px;
   cursor: pointer;
+}
+
+/* Очки World Aquatics и калькулятор */
+.cab-wa {
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cab-calc-intro {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+.wa-calc-out {
+  min-height: 30px;
+  color: var(--text);
+  font-size: 15px;
+}
+.wa-calc-out b {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.wa-calc-ladder {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.wa-calc-ladder > div {
+  display: grid;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  background: var(--bg);
+  text-align: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.wa-calc-ladder span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.wa-calc-ladder > .is-done {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.wa-calc-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
 }

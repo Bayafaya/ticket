@@ -24,6 +24,8 @@ import {
   STROKE_OPTIONS,
   toMeasure,
 } from "@/modules/admin/lib/swim";
+import { isWaGender } from "@/modules/admin/lib/waPoints";
+import { loadWaTables } from "@/modules/admin/lib/waPointsData";
 import config from "@payload-config";
 
 const RECENT_VISITS = 30;
@@ -65,7 +67,7 @@ export const getCabinet = cache(async (token: string) => {
   const today = toDayKey(new Date());
   const monthStart = `${today.slice(0, 7)}-01`;
 
-  const [groups, subscriptions, results, pendingResults, distances, visits, settings] =
+  const [groups, subscriptions, results, pendingResults, distances, visits, settings, waTables] =
     await Promise.all([
       groupIds.length
         ? payload.find({
@@ -91,7 +93,7 @@ export const getCabinet = cache(async (token: string) => {
         depth: 1,
         pagination: false,
         // Только дисциплина: populate ученика лишний (и запускает «Текущий абонемент»)
-        select: { date: true, value: true, kind: true, pool: true, distance: true },
+        select: { date: true, value: true, kind: true, pool: true, distance: true, waPoints: true },
       }),
       payload.find({
         collection: "results",
@@ -99,7 +101,14 @@ export const getCabinet = cache(async (token: string) => {
         sort: "-createdAt",
         depth: 1,
         pagination: false,
-        select: { date: true, valueText: true, kind: true, pool: true, distance: true },
+        select: {
+          date: true,
+          valueText: true,
+          kind: true,
+          pool: true,
+          distance: true,
+          waPoints: true,
+        },
       }),
       payload.find({
         collection: "distances",
@@ -107,7 +116,7 @@ export const getCabinet = cache(async (token: string) => {
         sort: "length",
         depth: 0,
         pagination: false,
-        select: { name: true, stroke: true, measure: true },
+        select: { name: true, stroke: true, measure: true, length: true, title: true },
       }),
       payload.find({
         collection: "attendances",
@@ -118,6 +127,7 @@ export const getCabinet = cache(async (token: string) => {
         select: { date: true, group: true, arrivedAt: true, lateMinutes: true },
       }),
       loadClubSettings(payload),
+      loadWaTables(payload),
     ]);
 
   const weekdayOrder = (v: string) => WEEKDAY_OPTIONS.findIndex((w) => w.value === v);
@@ -203,6 +213,10 @@ export const getCabinet = cache(async (token: string) => {
             hint: MEASURE_HINT[measure],
             isTime: isTimeMeasure(measure),
             dryland: isDryland(d.stroke),
+            // Для подсказки «≈ N очков» при вводе (очки — только у официальных дистанций)
+            stroke: d.stroke,
+            length: d.length ?? null,
+            title: d.title ?? null,
           };
         }),
       pending: pendingResults.docs.map((r) => ({
@@ -212,7 +226,9 @@ export const getCabinet = cache(async (token: string) => {
         pool: r.pool ?? null,
         date: r.date,
         kind: r.kind,
+        waPoints: r.waPoints ?? null,
       })),
+      wa: { gender: isWaGender(student.gender) ? student.gender : null, tables: waTables },
     },
     visits: {
       total: visits.totalDocs,

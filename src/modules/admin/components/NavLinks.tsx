@@ -42,6 +42,7 @@ export const NavLinks = () => {
       href: PENDING_RESULTS_HREF,
       label: `✅ Проверка результатов${pending ? ` (${pending})` : ""}`,
     },
+    { href: "/admin/globals/wa-points", label: "🧮 Калькулятор очков" },
   ];
 
   return (

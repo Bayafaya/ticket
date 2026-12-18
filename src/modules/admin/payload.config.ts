@@ -22,6 +22,7 @@ import { UsersCollection } from "./collections/Users";
 import { crmEndpoints } from "./endpoints";
 import { ClubInfoGlobal } from "./globals/ClubInfo";
 import { ClubSettingsGlobal } from "./globals/ClubSettings";
+import { WaPointsGlobal } from "./globals/WaPoints";
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -62,7 +63,7 @@ export default buildConfig({
     MediaCollection,
     UsersCollection,
   ],
-  globals: [ClubInfoGlobal, ClubSettingsGlobal],
+  globals: [ClubInfoGlobal, ClubSettingsGlobal, WaPointsGlobal],
   endpoints: crmEndpoints,
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || "",

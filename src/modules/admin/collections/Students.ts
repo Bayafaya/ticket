@@ -3,6 +3,8 @@ import type { CollectionConfig } from "payload";
 import { generateAccessToken, isValidAccessToken } from "../lib/accessToken";
 import { formatDay, getSubscriptionStatus, lastUsableDay, toDayKey } from "../lib/crm";
 import { SPORT_RANK_OPTIONS } from "../lib/game";
+import { WA_GENDER_OPTIONS } from "../lib/waPoints";
+import { recomputeWaPoints } from "../lib/waPointsData";
 
 export const StudentsCollection: CollectionConfig = {
   slug: "students",
@@ -30,6 +32,15 @@ export const StudentsCollection: CollectionConfig = {
           data.accessToken = generateAccessToken();
         }
         return data;
+      },
+    ],
+    afterChange: [
+      async ({ doc, previousDoc, operation, req }) => {
+        // Очки World Aquatics зависят от пола (таблицы мужчин и женщин разные)
+        if (operation === "update" && (previousDoc?.gender ?? null) !== (doc.gender ?? null)) {
+          await recomputeWaPoints(req, { where: { student: { equals: doc.id } } });
+        }
+        return doc;
       },
     ],
     beforeDelete: [
@@ -173,6 +184,15 @@ export const StudentsCollection: CollectionConfig = {
                     },
                   },
                 },
+                {
+                  name: "gender",
+                  type: "select",
+                  label: "Пол",
+                  options: WA_GENDER_OPTIONS,
+                  admin: {
+                    description: "Нужен для очков World Aquatics (у мужчин и женщин разные таблицы)",
+                  },
+                },
               ],
             },
             {
@@ -269,7 +289,7 @@ export const StudentsCollection: CollectionConfig = {
               on: "student",
               defaultSort: "-date",
               admin: {
-                defaultColumns: ["date", "distance", "valueText", "pool", "kind", "change"],
+                defaultColumns: ["date", "distance", "valueText", "pool", "waPoints", "kind", "change"],
               },
             },
           ],

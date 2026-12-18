@@ -124,10 +124,12 @@ export interface Config {
   globals: {
     'club-info': ClubInfo;
     'club-settings': ClubSetting;
+    'wa-points': WaPoint;
   };
   globalsSelect: {
     'club-info': ClubInfoSelect<false> | ClubInfoSelect<true>;
     'club-settings': ClubSettingsSelect<false> | ClubSettingsSelect<true>;
+    'wa-points': WaPointsSelect<false> | WaPointsSelect<true>;
   };
   locale: null;
   widgets: {
@@ -179,6 +181,10 @@ export interface Student {
   accessToken?: string | null;
   fullName: string;
   birthDate?: string | null;
+  /**
+   * Нужен для очков World Aquatics (у мужчин и женщин разные таблицы)
+   */
+  gender?: ('male' | 'female') | null;
   phone?: string | null;
   parentName?: string | null;
   parentPhone?: string | null;
@@ -430,6 +436,10 @@ export interface Result {
   value?: number | null;
   change?: string | null;
   /**
+   * Очки World Aquatics — считаются сами по таблице, действовавшей в день заплыва. Пусто, если у ученика не указан пол или дистанция не официальная (25 м, упражнения, ОФП).
+   */
+  waPoints?: number | null;
+  /**
    * Результаты, которые ученик ввёл сам, ждут проверки и до неё не попадают в рейтинг, награды и динамику.
    */
   approved?: boolean | null;
@@ -668,6 +678,7 @@ export interface StudentsSelect<T extends boolean = true> {
   accessToken?: T;
   fullName?: T;
   birthDate?: T;
+  gender?: T;
   phone?: T;
   parentName?: T;
   parentPhone?: T;
@@ -779,6 +790,7 @@ export interface ResultsSelect<T extends boolean = true> {
   kind?: T;
   value?: T;
   change?: T;
+  waPoints?: T;
   approved?: T;
   source?: T;
   notes?: T;
@@ -1017,6 +1029,46 @@ export interface ClubSetting {
   createdAt?: string | null;
 }
 /**
+ * Очки World Aquatics (бывшие очки FINA) считаются у каждого результата сами: 1000 очков — базовое время (мировой рекорд), медленнее — меньше. Нужны пол ученика, бассейн 25 или 50 м и официальная дистанция (50–1500 в/с, 50–200 на спине, брасс, баттерфляй, 100–400 к/п).
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "wa-points".
+ */
+export interface WaPoint {
+  id: number;
+  /**
+   * Раз в год World Aquatics выпускает новые таблицы (worldaquatics.com → Swimming → Points): для 25 м — с 1 сентября, для 50 м — с 1 января. Чтобы добавить новую: у последней таблицы того же бассейна и пола нажмите «⋯ → Дублировать», поставьте новую дату «Действует с» и исправьте изменившиеся времена — строка «1000» в PDF (или документ Base Times). Старые таблицы не удаляйте: результат считается по таблице, которая действовала в день заплыва.
+   */
+  tables?:
+    | {
+        course: '25' | '50';
+        gender: 'male' | 'female';
+        validFrom: string;
+        free50?: string | null;
+        free100?: string | null;
+        free200?: string | null;
+        free400?: string | null;
+        free800?: string | null;
+        free1500?: string | null;
+        back50?: string | null;
+        back100?: string | null;
+        back200?: string | null;
+        breast50?: string | null;
+        breast100?: string | null;
+        breast200?: string | null;
+        fly50?: string | null;
+        fly100?: string | null;
+        fly200?: string | null;
+        im100?: string | null;
+        im200?: string | null;
+        im400?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "club-info_select".
  */
@@ -1037,6 +1089,41 @@ export interface ClubSettingsSelect<T extends boolean = true> {
   lateGraceMinutes?: T;
   presenceMinutes?: T;
   studentResultsAutoApprove?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "wa-points_select".
+ */
+export interface WaPointsSelect<T extends boolean = true> {
+  tables?:
+    | T
+    | {
+        course?: T;
+        gender?: T;
+        validFrom?: T;
+        free50?: T;
+        free100?: T;
+        free200?: T;
+        free400?: T;
+        free800?: T;
+        free1500?: T;
+        back50?: T;
+        back100?: T;
+        back200?: T;
+        breast50?: T;
+        breast100?: T;
+        breast200?: T;
+        fly50?: T;
+        fly100?: T;
+        fly200?: T;
+        im100?: T;
+        im200?: T;
+        im400?: T;
+        id?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;
