@@ -184,7 +184,7 @@ export const RatingSection = ({ data }: { data: RatingData }) => {
                 </div>
                 {pool && !pool.rows.some((r) => r.id === data.me) && (
                   <div className="cab-alert cab-alert--info">
-                    Ты ещё не сдавал(а) эту дисциплину — попроси тренера записать результат 💪
+                    Ты ещё не сдавал(а) эту дисциплину — <a href="#results">добавь свой результат</a> 💪
                   </div>
                 )}
                 {list(boardRows, (r) => r.text, "Пока никто не сдал — будь первым! 🏁")}

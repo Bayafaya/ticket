@@ -3,6 +3,7 @@ import React from "react";
 
 import { AdminPage } from "./AdminPage";
 import { BulkClient } from "./BulkClient";
+import { isAdminUser, NO_RIGHTS_MESSAGE } from "../lib/access";
 
 export const BulkView = (props: AdminViewServerProps) => (
   <AdminPage
@@ -12,6 +13,9 @@ export const BulkView = (props: AdminViewServerProps) => (
     description="Продлить абонементы, начислить бонусные занятия или заморозить — всем, группе или отдельным ученикам. Меняется действующий абонемент каждого ученика."
   >
     {async (req) => {
+      if (!isAdminUser(req.user)) {
+        return <p style={{ color: "var(--theme-error-500)" }}>{NO_RIGHTS_MESSAGE}.</p>;
+      }
       const [groups, students] = await Promise.all([
         req.payload.find({
           collection: "groups",

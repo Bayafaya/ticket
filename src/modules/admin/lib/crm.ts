@@ -56,35 +56,64 @@ export const relId = (
   return typeof value === "object" ? value.id : value;
 };
 
-export type SubscriptionStatus = "upcoming" | "active" | "exhausted" | "expired";
+export type SubscriptionStatus = "upcoming" | "active" | "grace" | "exhausted" | "expired";
 
 export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = {
   upcoming: "Не начался",
   active: "Активен",
+  grace: "Заморозка",
   exhausted: "Занятия закончились",
   expired: "Срок истёк",
 };
+
+/**
+ * Сколько дней «заморозки» после окончания срока, если у абонемента не указано
+ * (старые абонементы, тип абонемента без значения).
+ */
+export const DEFAULT_GRACE_DAYS = 10;
 
 type SubscriptionLike = {
   startDate: string;
   endDate?: string | null;
   sessionsTotal?: number | null;
   sessionsUsed?: number | null;
+  graceDays?: number | null;
 };
 
+/** Дней автоматической заморозки после окончания срока. */
+export const graceDaysOf = (sub: { graceDays?: number | null }): number =>
+  Math.max(sub.graceDays ?? DEFAULT_GRACE_DAYS, 0);
+
+/**
+ * Последний день, когда с абонемента можно списать занятие: окончание + заморозка ("YYYY-MM-DD").
+ * null — у абонемента нет даты окончания.
+ */
+export const lastUsableDay = (sub: { endDate?: string | null; graceDays?: number | null }) =>
+  sub.endDate ? addDaysToKey(toDayKey(sub.endDate), graceDaysOf(sub)) : null;
+
+/**
+ * Статус абонемента. «Заморозка» — срок закончился, но занятия остались: их можно
+ * доходить ещё graceDays дней (по умолчанию 10).
+ */
 export const getSubscriptionStatus = (
   sub: SubscriptionLike,
   today: string = toDayKey(new Date()),
 ): SubscriptionStatus => {
   if ((sub.sessionsUsed ?? 0) >= (sub.sessionsTotal ?? 0)) return "exhausted";
-  if (sub.endDate && today > toDayKey(sub.endDate)) return "expired";
+  if (sub.endDate && today > toDayKey(sub.endDate)) {
+    return today <= (lastUsableDay(sub) as string) ? "grace" : "expired";
+  }
   if (today < toDayKey(sub.startDate)) return "upcoming";
   return "active";
 };
 
+/** С абонемента можно списывать занятия (действует или идёт заморозка). */
+export const isUsableStatus = (status: SubscriptionStatus) =>
+  status === "active" || status === "grace";
+
 /**
  * Ищет абонемент ученика, с которого можно списать занятие в указанный день:
- * дата попадает в срок действия и остались занятия.
+ * дата попадает в срок действия (включая заморозку после окончания) и остались занятия.
  * Если подходящих несколько — берётся тот, что заканчивается раньше.
  */
 export const findAvailableSubscription = async (
@@ -107,14 +136,28 @@ export const findAvailableSubscription = async (
     docs.find(
       (sub) =>
         toDayKey(sub.startDate) <= day &&
-        (!sub.endDate || toDayKey(sub.endDate) >= day) &&
+        (!sub.endDate || (lastUsableDay(sub) as string) >= day) &&
         (sub.sessionsUsed ?? 0) < (sub.sessionsTotal ?? 0),
     ) ?? null
   );
 };
 
+/** Сколько посещений списано с абонемента (по журналу). */
+export const countSubscriptionAttendances = async (
+  req: PayloadRequest,
+  subscriptionId: number | string,
+) => {
+  const { totalDocs } = await req.payload.count({
+    collection: "attendances",
+    where: { subscription: { equals: subscriptionId } },
+    req,
+  });
+  return totalDocs;
+};
+
 /**
- * Пересчитывает количество использованных занятий абонемента по журналу посещений.
+ * Пересчитывает количество использованных занятий абонемента:
+ * посещения по журналу + «использовано раньше» (до ввода абонемента в систему).
  */
 export const recountSubscription = async (
   req: PayloadRequest,
@@ -122,16 +165,21 @@ export const recountSubscription = async (
 ) => {
   if (subscriptionId === null) return;
 
-  const { totalDocs } = await req.payload.count({
-    collection: "attendances",
-    where: { subscription: { equals: subscriptionId } },
-    req,
-  });
+  const [attended, sub] = await Promise.all([
+    countSubscriptionAttendances(req, subscriptionId),
+    req.payload.findByID({
+      collection: "subscriptions",
+      id: subscriptionId,
+      depth: 0,
+      req,
+      select: { sessionsUsedBefore: true },
+    }),
+  ]);
 
   await req.payload.update({
     collection: "subscriptions",
     id: subscriptionId,
-    data: { sessionsUsed: totalDocs },
+    data: { sessionsUsed: attended + (sub.sessionsUsedBefore ?? 0) },
     depth: 0,
     req,
   });

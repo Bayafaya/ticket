@@ -1,6 +1,6 @@
 import type { Payload, PayloadRequest } from "payload";
 
-import { freezePeriods, relId, toDayKey } from "./crm";
+import { freezePeriods, lastUsableDay, relId, toDayKey } from "./crm";
 import { buildGame, type GameInput } from "./game";
 import { toMeasure } from "./swim";
 import { DEFAULT_CLUB_SETTINGS } from "../globals/ClubSettings";
@@ -20,6 +20,8 @@ export const loadClubSettings = async (payload: Payload, req?: PayloadRequest) =
   return {
     lateGraceMinutes: s?.lateGraceMinutes ?? DEFAULT_CLUB_SETTINGS.lateGraceMinutes,
     presenceMinutes: s?.presenceMinutes ?? DEFAULT_CLUB_SETTINGS.presenceMinutes,
+    studentResultsAutoApprove:
+      s?.studentResultsAutoApprove ?? DEFAULT_CLUB_SETTINGS.studentResultsAutoApprove,
   };
 };
 
@@ -46,6 +48,8 @@ export const loadGameInput = async (payload: Payload, req?: PayloadRequest): Pro
       payload.find({
         collection: "results",
         ...common,
+        // В рейтинг и награды — только проверенные тренером результаты
+        where: { approved: { not_equals: false } },
         select: { student: true, distance: true, pool: true, value: true, valueText: true, date: true },
       }),
       payload.find({ collection: "lessons", ...common, select: { group: true, date: true, attendees: true } }),
@@ -68,9 +72,12 @@ export const loadGameInput = async (payload: Payload, req?: PayloadRequest): Pro
           student: true,
           startDate: true,
           endDate: true,
+          graceDays: true,
           sessionsTotal: true,
           sessionsUsed: true,
+          sessionsUsedBefore: true,
           adjustments: true,
+          createdAt: true,
         },
       }),
       loadClubSettings(payload, req),
@@ -131,15 +138,20 @@ export const loadGameInput = async (payload: Payload, req?: PayloadRequest): Pro
       })),
     subscriptions: subscriptions.docs
       .filter((s) => num(s.student) !== null && s.endDate)
-      .map((s) => ({
-        id: s.id,
-        studentId: num(s.student)!,
-        start: toDayKey(s.startDate),
-        end: toDayKey(s.endDate as string),
-        total: s.sessionsTotal ?? 0,
-        used: s.sessionsUsed ?? 0,
-        freezes: freezePeriods(s.adjustments),
-      })),
+      .map((s) => {
+        const start = toDayKey(s.startDate);
+        const entered = toDayKey(s.createdAt);
+        return {
+          id: s.id,
+          studentId: num(s.student)!,
+          start: (s.sessionsUsedBefore ?? 0) > 0 && entered > start ? entered : start,
+          bought: start,
+          end: lastUsableDay(s) as string,
+          total: s.sessionsTotal ?? 0,
+          used: s.sessionsUsed ?? 0,
+          freezes: freezePeriods(s.adjustments),
+        };
+      }),
   };
 };
 

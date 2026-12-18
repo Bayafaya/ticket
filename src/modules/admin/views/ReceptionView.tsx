@@ -8,6 +8,8 @@ import {
   formatClock,
   formatDate,
   getSubscriptionStatus,
+  isUsableStatus,
+  lastUsableDay,
   relId,
   toDayKey,
   weekdayOfKey,
@@ -43,10 +45,18 @@ const loadReceptionData = async (req: PayloadRequest): Promise<ReceptionData> =>
     }),
     payload.find({
       collection: "subscriptions",
-      where: { endDate: { greater_than_equal: new Date(now.getTime() - 3 * 86400000).toISOString() } },
+      // С запасом на заморозку после окончания (её длина задаётся в типе абонемента)
+      where: { endDate: { greater_than_equal: new Date(now.getTime() - 120 * 86400000).toISOString() } },
       sort: "endDate",
       ...common,
-      select: { student: true, startDate: true, endDate: true, sessionsTotal: true, sessionsUsed: true },
+      select: {
+        student: true,
+        startDate: true,
+        endDate: true,
+        graceDays: true,
+        sessionsTotal: true,
+        sessionsUsed: true,
+      },
     }),
     payload.find({
       collection: "attendances",
@@ -57,13 +67,21 @@ const loadReceptionData = async (req: PayloadRequest): Promise<ReceptionData> =>
     }),
   ]);
 
-  const activeSub = new Map<number, { left: number; until: string }>();
+  // Абонемент, с которого спишется занятие: действующий или в заморозке, кончается раньше
+  const activeSub = new Map<number, { left: number; until: string; grace: boolean }>();
   for (const s of subscriptions.docs) {
     const id = num(s.student);
-    if (activeSub.has(id) || getSubscriptionStatus(s, today) !== "active") continue;
+    const status = getSubscriptionStatus(s, today);
+    if (activeSub.has(id) || !isUsableStatus(status)) continue;
+    const grace = status === "grace";
     activeSub.set(id, {
       left: (s.sessionsTotal ?? 0) - (s.sessionsUsed ?? 0),
-      until: formatDate(s.endDate as string, { day: "numeric", month: "short" }),
+      until: formatDate(grace ? `${lastUsableDay(s)}T12:00:00Z` : (s.endDate as string), {
+        day: "numeric",
+        month: "short",
+        ...(grace ? { timeZone: "UTC" } : {}),
+      }),
+      grace,
     });
   }
 

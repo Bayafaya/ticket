@@ -11,6 +11,7 @@ import {
   parseResultValue,
   POOL_OPTIONS,
   RESULT_KIND_OPTIONS,
+  RESULT_SOURCE_OPTIONS,
   toMeasure,
 } from "../lib/swim";
 
@@ -43,10 +44,12 @@ export const ResultsCollection: CollectionConfig = {
   admin: {
     useAsTitle: "title",
     group: "CRM",
-    defaultColumns: ["date", "student", "distance", "valueText", "pool", "change"],
+    defaultColumns: ["date", "student", "distance", "valueText", "pool", "change", "approved"],
     description:
       "Результаты учеников по дисциплинам: время заплыва, количество раз, метры. " +
-      "Из них строится рейтинг в кабинете; динамика — в карточке ученика, вкладка «Результаты».",
+      "Из них строится рейтинг в кабинете; динамика — в карточке ученика, вкладка «Результаты». " +
+      "Результаты, которые ученики ввели сами, попадают в рейтинг после проверки: отметьте нужные " +
+      "галочками → «Редактировать» → «Проверен» → Сохранить.",
   },
   defaultSort: "-date",
   hooks: {
@@ -192,6 +195,8 @@ export const ResultsCollection: CollectionConfig = {
                   { distance: { equals: relId(data.distance) } },
                   data.pool ? { pool: { equals: data.pool } } : { pool: { exists: false } },
                   { id: { not_equals: data.id } },
+                  // Непроверенные (от учеников) не считаются «прошлым» результатом
+                  { approved: { not_equals: false } },
                   {
                     or: [
                       { date: { less_than: data.date } },
@@ -222,9 +227,31 @@ export const ResultsCollection: CollectionConfig = {
       },
     },
     {
+      name: "approved",
+      type: "checkbox",
+      label: "Проверен",
+      defaultValue: true,
+      index: true,
+      admin: {
+        position: "sidebar",
+        description:
+          "Результаты, которые ученик ввёл сам, ждут проверки и до неё не попадают в рейтинг, " +
+          "награды и динамику.",
+      },
+    },
+    {
+      name: "source",
+      type: "select",
+      label: "Кто внёс",
+      options: RESULT_SOURCE_OPTIONS,
+      defaultValue: "coach",
+      admin: { position: "sidebar", readOnly: true },
+    },
+    {
       name: "notes",
       type: "textarea",
       label: "Заметки",
+      admin: { description: "Ученик не видит. Комментарий ученика к результату тоже пишется сюда." },
     },
   ],
 };

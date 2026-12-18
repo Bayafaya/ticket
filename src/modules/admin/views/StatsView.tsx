@@ -7,6 +7,7 @@ import {
   addDaysToKey,
   formatDate,
   getSubscriptionStatus,
+  isUsableStatus,
   relId,
   toDayKey,
   weekStartKey,
@@ -48,7 +49,7 @@ const Stats = async ({ req, year, groupId }: { req: PayloadRequest; year: string
     payload.find({
       collection: "subscriptions",
       ...common,
-      select: { startDate: true, endDate: true, sessionsTotal: true, sessionsUsed: true },
+      select: { startDate: true, endDate: true, graceDays: true, sessionsTotal: true, sessionsUsed: true },
     }),
     payload.find({ collection: "groups", ...common, sort: "name", select: { name: true } }),
     payload.count({ collection: "students", where: { isActive: { not_equals: false } }, req }),
@@ -79,7 +80,7 @@ const Stats = async ({ req, year, groupId }: { req: PayloadRequest; year: string
     { label: "Занимаются", value: students.totalDocs },
     {
       label: "Действующих абонементов",
-      value: subscriptions.docs.filter((s) => getSubscriptionStatus(s, today) === "active").length,
+      value: subscriptions.docs.filter((s) => isUsableStatus(getSubscriptionStatus(s, today))).length,
     },
   ];
 

@@ -1,14 +1,21 @@
 import { APIError, type CollectionConfig } from "payload";
 
+import { adminOnlyField } from "../lib/access";
 import {
   ADJUSTMENT_KIND_OPTIONS,
   addDays,
   adjustmentTotals,
+  countSubscriptionAttendances,
+  DEFAULT_GRACE_DAYS,
   formatDay,
   getSubscriptionStatus,
+  lastUsableDay,
   relId,
   SUBSCRIPTION_STATUS_LABELS,
 } from "../lib/crm";
+
+/** Подпись для полей, которые меняет только администратор. */
+const ADMIN_ONLY_NOTE = "Менять может только администратор.";
 
 export const SubscriptionsCollection: CollectionConfig = {
   slug: "subscriptions",
@@ -25,12 +32,14 @@ export const SubscriptionsCollection: CollectionConfig = {
       "status",
     ],
     description:
-      "Занятия списываются автоматически, когда ученик отмечен на занятии.",
+      "Занятия списываются автоматически, когда ученик отмечен на занятии. " +
+      "Если за срок ученик не отходил все занятия, начинается заморозка: остаток можно доходить " +
+      "ещё несколько дней (по умолчанию 10), потом абонемент сгорает.",
   },
   defaultSort: "-startDate",
   hooks: {
     beforeChange: [
-      async ({ data: incoming, originalDoc, req }) => {
+      async ({ data: incoming, operation, originalDoc, req }) => {
         // При update приходят только изменённые поля — работаем с полной версией
         const data = { ...(originalDoc ?? {}), ...incoming };
         const planId = relId(data.plan);
@@ -52,6 +61,11 @@ export const SubscriptionsCollection: CollectionConfig = {
             data.startDate,
             plan.durationDays - 1,
           ).toISOString();
+        }
+        // Заморозку после окончания фиксируем при выдаче: изменение типа абонемента
+        // не меняет уже выданные. У старых абонементов пусто — действует значение по умолчанию.
+        if (operation === "create" && (data.graceDays === null || data.graceDays === undefined)) {
+          data.graceDays = plan?.graceDays ?? DEFAULT_GRACE_DAYS;
         }
 
         if (!data.sessionsTotal) {
@@ -102,10 +116,30 @@ export const SubscriptionsCollection: CollectionConfig = {
           );
         }
 
-        const used = data.sessionsUsed ?? 0;
+        // «Использовано раньше» — занятия, отхоженные до ввода абонемента в программу.
+        // Использовано = посещения по журналу + это число (см. recountSubscription).
+        const usedBefore = data.sessionsUsedBefore ?? 0;
+        if (usedBefore < 0) {
+          throw new APIError("«Использовано раньше» не может быть меньше нуля", 400, null, true);
+        }
+        if (usedBefore > data.sessionsTotal) {
+          throw new APIError(
+            `«Использовано раньше» (${usedBefore}) больше, чем всего занятий (${data.sessionsTotal})`,
+            400,
+            null,
+            true,
+          );
+        }
+        let used = data.sessionsUsed ?? 0;
+        if (operation === "create") {
+          used = usedBefore;
+        } else if (usedBefore !== (originalDoc?.sessionsUsedBefore ?? 0)) {
+          used = (await countSubscriptionAttendances(req, originalDoc.id)) + usedBefore;
+        }
+
         if (data.sessionsTotal < used) {
           throw new APIError(
-            `По абонементу уже отмечено ${used} занятий — нельзя поставить меньше`,
+            `По абонементу уже использовано ${used} занятий — нельзя поставить меньше`,
             400,
             null,
             true,
@@ -130,7 +164,9 @@ export const SubscriptionsCollection: CollectionConfig = {
         return {
           ...incoming,
           sessionsTotal: data.sessionsTotal,
+          sessionsUsed: used,
           endDate: data.endDate,
+          graceDays: data.graceDays,
           title: data.title,
         };
       },
@@ -178,8 +214,21 @@ export const SubscriptionsCollection: CollectionConfig = {
           name: "endDate",
           type: "date",
           label: "Окончание (включительно)",
+          access: { update: adminOnlyField },
           admin: {
             date: { pickerAppearance: "dayOnly", displayFormat: "dd.MM.yyyy" },
+          },
+        },
+        {
+          name: "graceDays",
+          type: "number",
+          label: "Заморозка после окончания, дней",
+          min: 0,
+          access: { create: adminOnlyField, update: adminOnlyField },
+          admin: {
+            description:
+              "Если занятия не отхожены до окончания — сколько дней ещё можно их доходить. " +
+              `Пусто — из типа абонемента (по умолчанию ${DEFAULT_GRACE_DAYS}). ${ADMIN_ONLY_NOTE}`,
           },
         },
       ],
@@ -192,6 +241,20 @@ export const SubscriptionsCollection: CollectionConfig = {
           type: "number",
           label: "Всего занятий",
           min: 1,
+          access: { update: adminOnlyField },
+        },
+        {
+          name: "sessionsUsedBefore",
+          type: "number",
+          label: "Использовано раньше",
+          min: 0,
+          defaultValue: 0,
+          access: { update: adminOnlyField },
+          admin: {
+            description:
+              "Для абонемента, купленного до начала учёта в программе: сколько занятий уже " +
+              "отходил (было 3 из 12 — пишите 3). Новые отметки прибавятся к этому числу.",
+          },
         },
         {
           name: "sessionsUsed",
@@ -200,7 +263,7 @@ export const SubscriptionsCollection: CollectionConfig = {
           defaultValue: 0,
           admin: {
             readOnly: true,
-            description: "Считается по отметкам посещений",
+            description: "Посещения по отметкам + «использовано раньше»",
           },
         },
         {
@@ -238,9 +301,29 @@ export const SubscriptionsCollection: CollectionConfig = {
                   endDate: siblingData.endDate,
                   sessionsTotal: siblingData.sessionsTotal,
                   sessionsUsed: siblingData.sessionsUsed,
+                  graceDays: siblingData.graceDays,
                 })
               ]
               : null,
+        ],
+      },
+    },
+    {
+      name: "usableUntil",
+      type: "text",
+      label: "Можно ходить до",
+      virtual: true,
+      admin: {
+        readOnly: true,
+        position: "sidebar",
+        description: "Окончание + заморозка после окончания",
+      },
+      hooks: {
+        afterRead: [
+          ({ siblingData }) => {
+            const last = lastUsableDay(siblingData);
+            return last ? formatDay(`${last}T12:00:00Z`) : null;
+          },
         ],
       },
     },
@@ -249,10 +332,12 @@ export const SubscriptionsCollection: CollectionConfig = {
       type: "array",
       label: "Заморозки, продления, бонусы",
       labels: { singular: "Изменение", plural: "Изменения" },
+      access: { create: adminOnlyField, update: adminOnlyField },
       admin: {
         description:
           "Заморозка и продление сдвигают дату окончания на указанное число дней, " +
-          "бонус добавляет занятия. Во время заморозки пропуски не считаются (для наград).",
+          "бонус добавляет занятия. Во время заморозки пропуски не считаются (для наград). " +
+          ADMIN_ONLY_NOTE,
         initCollapsed: false,
       },
       fields: [

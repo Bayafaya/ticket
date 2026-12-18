@@ -117,7 +117,14 @@ export type GameAttendance = {
 export type GameSubscription = {
   id: number;
   studentId: number;
+  /**
+   * С какого дня ученик «должен ходить» по абонементу: начало, а у перенесённого из тетради
+   * (с «использовано раньше») — день ввода в программу, раньше отметок нет.
+   */
   start: string;
+  /** Начало абонемента по документу — для награды «12 абонементов за год». */
+  bought: string;
+  /** Последний день, когда можно списать занятие: окончание + заморозка после окончания. */
   end: string;
   total: number;
   used: number;
@@ -333,17 +340,19 @@ const buildProfile = (
   const attendances = idx.attendancesByStudent.get(student.id) ?? [];
   const subs = idx.subsByStudent.get(student.id) ?? [];
 
-  // Когда ученик «должен ходить»: срок абонемента (или до последнего занятия, если занятия кончились),
-  // кроме дней заморозки.
+  // Когда ученик «должен ходить»: срок абонемента вместе с заморозкой после окончания
+  // (или до последнего занятия, если занятия кончились), кроме дней заморозки-паузы.
   const lastUsed = new Map<number, string>();
   for (const a of attendances) {
     if (a.subscriptionId === null) continue;
     const prev = lastUsed.get(a.subscriptionId);
     if (!prev || a.day > prev) lastUsed.set(a.subscriptionId, a.day);
   }
-  const coverage = subs.map((s) => {
+  const coverage = subs.flatMap((s) => {
     const used = lastUsed.get(s.id);
-    return { from: s.start, to: s.used >= s.total && used && used < s.end ? used : s.end };
+    if (s.used < s.total) return [{ from: s.start, to: s.end }];
+    // Занятия кончились — до последнего списанного (перенесённый «уже отхоженный» — нигде)
+    return used ? [{ from: s.start, to: used < s.end ? used : s.end }] : [];
   });
   const freezes = subs.flatMap((s) => s.freezes);
   const covered = (day: string) => inRanges(day, coverage) && !inRanges(day, freezes);
@@ -438,7 +447,7 @@ const buildProfile = (
 
   const year = today.slice(0, 4);
   const subsByYear = new Map<string, number>();
-  subs.forEach((s) => subsByYear.set(s.start.slice(0, 4), (subsByYear.get(s.start.slice(0, 4)) ?? 0) + 1));
+  subs.forEach((s) => subsByYear.set(s.bought.slice(0, 4), (subsByYear.get(s.bought.slice(0, 4)) ?? 0) + 1));
 
   const runProgress = (current: number, target: number) =>
     ({ value: Math.min(current, target), target, label: `Подряд: ${current} из ${target} мес.` });

@@ -1,7 +1,7 @@
 import type { CollectionConfig } from "payload";
 
 import { generateAccessToken, isValidAccessToken } from "../lib/accessToken";
-import { formatDay, getSubscriptionStatus, toDayKey } from "../lib/crm";
+import { formatDay, getSubscriptionStatus, lastUsableDay, toDayKey } from "../lib/crm";
 import { SPORT_RANK_OPTIONS } from "../lib/game";
 
 export const StudentsCollection: CollectionConfig = {
@@ -75,14 +75,19 @@ export const StudentsCollection: CollectionConfig = {
             });
 
             const today = toDayKey(new Date());
-            const active = docs.find(
-              (s) => getSubscriptionStatus(s, today) === "active",
+            // С какого спишется следующее занятие: действующий или в заморозке, кончается раньше
+            const usable = docs.find((s) =>
+              ["active", "grace"].includes(getSubscriptionStatus(s, today)),
             );
-            if (active) {
-              const left = (active.sessionsTotal ?? 0) - (active.sessionsUsed ?? 0);
-              return `Осталось ${left} из ${active.sessionsTotal}, до ${formatDay(
-                active.endDate as string,
-              )}`;
+            if (usable) {
+              const left = (usable.sessionsTotal ?? 0) - (usable.sessionsUsed ?? 0);
+              return getSubscriptionStatus(usable, today) === "grace"
+                ? `Заморозка: осталось ${left} из ${usable.sessionsTotal}, доходить до ${formatDay(
+                  `${lastUsableDay(usable)}T12:00:00Z`,
+                )}`
+                : `Осталось ${left} из ${usable.sessionsTotal}, до ${formatDay(
+                  usable.endDate as string,
+                )}`;
             }
 
             const upcoming = docs.find(

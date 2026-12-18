@@ -8,6 +8,8 @@ import {
   type Measure,
 } from "@/modules/admin/lib/swim";
 
+import { ResultForm } from "./ResultForm";
+import { deletePendingResult, submitResult } from "../actions";
 import { shortDate } from "../format";
 import type { Cabinet } from "../getCabinet";
 
@@ -104,13 +106,62 @@ const Series = ({ s }: { s: ResultSeries }) => {
   );
 };
 
-export const ResultsSection = ({ series }: { series: Cabinet["series"] }) => (
+/** Результаты, которые ученик ввёл сам и которые ещё не проверил тренер. */
+const PendingResults = ({
+  token,
+  pending,
+}: {
+  token: string;
+  pending: Cabinet["resultForm"]["pending"];
+}) => (
+  <div className="cab-pending">
+    <div className="cab-pending-title">⏳ На проверке у тренера ({pending.length})</div>
+    <ul className="cab-list">
+      {pending.map((r) => (
+        <li key={r.id}>
+          <div>
+            <div>
+              {r.name}
+              {r.pool && <span className="cab-muted"> · {r.pool} м</span>}
+            </div>
+            <div className="cab-muted">
+              {shortDate(r.date)} · {r.kind === "competition" ? "соревнование" : "тренировка"}
+            </div>
+          </div>
+          <div className="cab-right cab-pending-actions">
+            <b className="cab-num">{r.text}</b>
+            <form action={deletePendingResult.bind(null, token, r.id)}>
+              <button type="submit" className="cab-link-button" aria-label="Удалить результат">
+                Удалить
+              </button>
+            </form>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </div>
+);
+
+export const ResultsSection = ({
+  token,
+  series,
+  form,
+}: {
+  token: string;
+  series: Cabinet["series"];
+  form: Cabinet["resultForm"];
+}) => (
   <section className="cab-card" id="results">
     <h2>Мои результаты</h2>
     {series.length === 0 ? (
-      <p className="cab-empty">Результатов пока нет — тренер добавит их после замеров.</p>
+      <p className="cab-empty">
+        Результатов пока нет. Добавьте свои лучшие результаты
+        {form.autoApprove ? " — они сразу появятся в рейтинге." : " — тренер проверит, и они появятся в рейтинге."}
+      </p>
     ) : (
       series.map((s) => <Series key={s.key} s={s} />)
     )}
+    {form.pending.length > 0 && <PendingResults token={token} pending={form.pending} />}
+    <ResultForm data={form} submit={submitResult.bind(null, token)} />
   </section>
 );

@@ -3,6 +3,7 @@ import { APIError, type PayloadRequest, type Where } from "payload";
 import {
   dayKeyQueryRange,
   getSubscriptionStatus,
+  isUsableStatus,
   minutesOfDay,
   parseClock,
   relId,
@@ -153,7 +154,8 @@ export type BulkRequest = {
 
 /**
  * Массовое изменение текущих абонементов: продлить срок, начислить бонусные занятия, заморозить.
- * Применяется к действующему абонементу каждого ученика (если их несколько — к тому, что кончается раньше).
+ * Применяется к действующему абонементу каждого ученика (если их несколько — к тому, что кончается раньше),
+ * в том числе к абонементу в заморозке после окончания срока.
  */
 export const bulkAdjustSubscriptions = async (req: PayloadRequest, body: BulkRequest) => {
   const amount = Math.floor(Number(body.amount));
@@ -195,7 +197,7 @@ export const bulkAdjustSubscriptions = async (req: PayloadRequest, body: BulkReq
       pagination: false,
       req,
     });
-    const active = subs.find((s) => getSubscriptionStatus(s, today) === "active");
+    const active = subs.find((s) => isUsableStatus(getSubscriptionStatus(s, today)));
     if (!active) {
       skipped.push(student.fullName);
       continue;

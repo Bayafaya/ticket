@@ -1050,3 +1050,125 @@ details.cab-details[open] > summary::after {
 .cab-adjustments {
   margin-top: 10px;
 }
+
+/* Заморозка абонемента: срок вышел, занятия остались — срочно доходить */
+.cab-grace-banner {
+  display: block;
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--warn);
+  color: var(--card);
+  font-size: 15px;
+  line-height: 1.35;
+  text-decoration: none;
+}
+.cab-grace-banner b {
+  display: block;
+  font-size: 17px;
+  margin-bottom: 2px;
+}
+.cab-card--grace {
+  box-shadow: inset 0 0 0 2px var(--warn);
+}
+.cab-card--grace .cab-big-num {
+  color: var(--warn);
+}
+.cab-card--grace .cab-progress > div {
+  background: var(--warn);
+}
+.cab-grace-until {
+  color: var(--warn);
+  font-weight: 700;
+}
+.cab-alert--good {
+  background: var(--good-soft);
+  color: var(--good);
+}
+
+/* Ученик добавляет свой результат */
+.cab-form {
+  display: grid;
+  gap: 12px;
+  padding-top: 8px;
+}
+.cab-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.cab-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+.cab-form input,
+.cab-form select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  /* 16px — чтобы iOS не увеличивал страницу при вводе */
+  font: inherit;
+  font-size: 16px;
+}
+.cab-form input:focus,
+.cab-form select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.cab-form small {
+  font-size: 13px;
+}
+.cab-button {
+  min-height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cab-button:disabled {
+  opacity: 0.6;
+}
+.cab-form-note {
+  margin: -4px 0 0;
+  font-size: 13px;
+}
+.cab-form .cab-alert {
+  margin-top: 0;
+}
+.cab-pending {
+  margin-top: 16px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--warn-soft);
+}
+.cab-pending-title {
+  color: var(--warn);
+  font-size: 14px;
+  font-weight: 700;
+}
+.cab-pending .cab-list li {
+  border-top-color: color-mix(in srgb, var(--warn) 20%, transparent);
+}
+.cab-pending-actions {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+.cab-link-button {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--bad);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}

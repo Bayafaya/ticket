@@ -51,6 +51,11 @@ export const RESULT_KIND_OPTIONS = [
   { label: "Соревнование", value: "competition" },
 ];
 
+export const RESULT_SOURCE_OPTIONS = [
+  { label: "Тренер", value: "coach" },
+  { label: "Ученик (из кабинета)", value: "student" },
+];
+
 /**
  * Что и как измеряется в дисциплине.
  * time — время, меньше = лучше (заплывы, бег);

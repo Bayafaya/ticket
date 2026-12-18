@@ -116,7 +116,8 @@ export const StudentProgress = async ({ id, payload, req }: UIFieldServerProps) 
 
   const { docs } = await payload.find({
     collection: "results",
-    where: { student: { equals: id } },
+    // Непроверенные результаты от ученика — только в таблице ниже, пока тренер не отметит «Проверен»
+    where: { student: { equals: id }, approved: { not_equals: false } },
     sort: ["date", "id"],
     depth: 1,
     pagination: false,

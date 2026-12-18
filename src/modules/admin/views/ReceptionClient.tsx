@@ -12,7 +12,8 @@ export type ReceptionData = {
     id: number;
     name: string;
     groupIds: number[];
-    sub: { left: number; until: string } | null;
+    /** grace — срок вышел, идёт заморозка (until — последний день заморозки). */
+    sub: { left: number; until: string; grace: boolean } | null;
   }[];
   attendances: {
     id: number;
@@ -134,8 +135,12 @@ export const ReceptionClient = ({ data }: { data: ReceptionData }) => {
       >
         <div style={{ flex: "1 1 220px" }}>
           <div style={{ fontWeight: 600, fontSize: 15 }}>{s.name}</div>
-          <div style={{ fontSize: 13, color: s.sub ? MUTED : BAD }}>
-            {s.sub ? `Осталось ${s.sub.left} · до ${s.sub.until}` : "Нет действующего абонемента"}
+          <div style={{ fontSize: 13, color: !s.sub ? BAD : s.sub.grace ? WARN : MUTED }}>
+            {!s.sub
+              ? "Нет действующего абонемента"
+              : s.sub.grace
+                ? `⏳ Заморозка: осталось ${s.sub.left} · доходить до ${s.sub.until}`
+                : `Осталось ${s.sub.left} · до ${s.sub.until}`}
           </div>
         </div>
         {visits.map((v) => (

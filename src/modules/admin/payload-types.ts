@@ -333,7 +333,7 @@ export interface Attendance {
   createdAt: string;
 }
 /**
- * Занятия списываются автоматически, когда ученик отмечен на занятии.
+ * Занятия списываются автоматически, когда ученик отмечен на занятии. Если за срок ученик не отходил все занятия, начинается заморозка: остаток можно доходить ещё несколько дней (по умолчанию 10), потом абонемент сгорает.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "subscriptions".
@@ -348,15 +348,27 @@ export interface Subscription {
   plan?: (number | null) | SubscriptionPlan;
   startDate: string;
   endDate?: string | null;
+  /**
+   * Если занятия не отхожены до окончания — сколько дней ещё можно их доходить. Пусто — из типа абонемента (по умолчанию 10). Менять может только администратор.
+   */
+  graceDays?: number | null;
   sessionsTotal?: number | null;
   /**
-   * Считается по отметкам посещений
+   * Для абонемента, купленного до начала учёта в программе: сколько занятий уже отходил (было 3 из 12 — пишите 3). Новые отметки прибавятся к этому числу.
+   */
+  sessionsUsedBefore?: number | null;
+  /**
+   * Посещения по отметкам + «использовано раньше»
    */
   sessionsUsed?: number | null;
   sessionsLeft?: number | null;
   status?: string | null;
   /**
-   * Заморозка и продление сдвигают дату окончания на указанное число дней, бонус добавляет занятия. Во время заморозки пропуски не считаются (для наград).
+   * Окончание + заморозка после окончания
+   */
+  usableUntil?: string | null;
+  /**
+   * Заморозка и продление сдвигают дату окончания на указанное число дней, бонус добавляет занятия. Во время заморозки пропуски не считаются (для наград). Менять может только администратор.
    */
   adjustments?:
     | {
@@ -386,12 +398,16 @@ export interface SubscriptionPlan {
   name: string;
   sessionsCount: number;
   durationDays: number;
+  /**
+   * Не отходил все занятия за срок — абонемент сам продлевается на столько дней (в кабинете — «Заморозка», срочно доходить). 0 — без заморозки.
+   */
+  graceDays: number;
   isActive?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }
 /**
- * Результаты учеников по дисциплинам: время заплыва, количество раз, метры. Из них строится рейтинг в кабинете; динамика — в карточке ученика, вкладка «Результаты».
+ * Результаты учеников по дисциплинам: время заплыва, количество раз, метры. Из них строится рейтинг в кабинете; динамика — в карточке ученика, вкладка «Результаты». Результаты, которые ученики ввели сами, попадают в рейтинг после проверки: отметьте нужные галочками → «Редактировать» → «Проверен» → Сохранить.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "results".
@@ -413,6 +429,14 @@ export interface Result {
   kind: 'training' | 'competition';
   value?: number | null;
   change?: string | null;
+  /**
+   * Результаты, которые ученик ввёл сам, ждут проверки и до неё не попадают в рейтинг, награды и динамику.
+   */
+  approved?: boolean | null;
+  source?: ('coach' | 'student') | null;
+  /**
+   * Ученик не видит. Комментарий ученика к результату тоже пишется сюда.
+   */
   notes?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -499,6 +523,10 @@ export interface Announcement {
 export interface User {
   id: number;
   name?: string | null;
+  /**
+   * Сотрудник выдаёт абонементы (в т.ч. с «использовано раньше»), отмечает посещения, вносит результаты, но не меняет сроки, заморозки, продления и бонусы.
+   */
+  role: 'admin' | 'staff';
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -683,10 +711,13 @@ export interface SubscriptionsSelect<T extends boolean = true> {
   plan?: T;
   startDate?: T;
   endDate?: T;
+  graceDays?: T;
   sessionsTotal?: T;
+  sessionsUsedBefore?: T;
   sessionsUsed?: T;
   sessionsLeft?: T;
   status?: T;
+  usableUntil?: T;
   adjustments?:
     | T
     | {
@@ -748,6 +779,8 @@ export interface ResultsSelect<T extends boolean = true> {
   kind?: T;
   value?: T;
   change?: T;
+  approved?: T;
+  source?: T;
   notes?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -791,6 +824,7 @@ export interface SubscriptionPlansSelect<T extends boolean = true> {
   name?: T;
   sessionsCount?: T;
   durationDays?: T;
+  graceDays?: T;
   isActive?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -832,6 +866,7 @@ export interface MediaSelect<T extends boolean = true> {
  */
 export interface UsersSelect<T extends boolean = true> {
   name?: T;
+  role?: T;
   updatedAt?: T;
   createdAt?: T;
   email?: T;
@@ -974,6 +1009,10 @@ export interface ClubSetting {
    * Сколько минут после отметки на ресепшене ученик считается в бассейне.
    */
   presenceMinutes?: number | null;
+  /**
+   * Выключено: результат из кабинета ждёт, пока тренер отметит «Проверен» (меню «Работа → Проверка результатов»). Включено: сразу в рейтинг и награды.
+   */
+  studentResultsAutoApprove?: boolean | null;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -997,6 +1036,7 @@ export interface ClubInfoSelect<T extends boolean = true> {
 export interface ClubSettingsSelect<T extends boolean = true> {
   lateGraceMinutes?: T;
   presenceMinutes?: T;
+  studentResultsAutoApprove?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

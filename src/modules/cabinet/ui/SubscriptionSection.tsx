@@ -15,12 +15,40 @@ const ADJUSTMENT_LABELS: Record<string, string> = {
   bonus: "🎁 Бонусные занятия",
 };
 
+/** "9 янв." — последний день заморозки (ключ дня). */
+const graceUntilLabel = (sub: Sub) => (sub.graceUntil ? shortDate(`${sub.graceUntil}T12:00:00Z`) : "");
+
+const daysLeftLabel = (daysLeft: number) =>
+  daysLeft === 0 ? "последний день" : `ещё ${daysLeft} ${plural(daysLeft, DAYS)}`;
+
+/**
+ * Баннер наверху кабинета: срок абонемента вышел, идёт заморозка — срочно доходить занятия.
+ */
+export const GraceBanner = ({ sub }: { sub: Sub | null }) => {
+  if (sub?.status !== "grace") return null;
+  return (
+    <a href="#subscription" className="cab-grace-banner">
+      <b>⏳ Заморозка абонемента!</b> Осталось {sub.left} {plural(sub.left, SESSIONS)} — отходите
+      их до {graceUntilLabel(sub)} ({daysLeftLabel(Math.max(sub.daysLeft ?? 0, 0))}), потом они
+      сгорят.
+    </a>
+  );
+};
+
 const ActiveSubscription = ({ sub }: { sub: Sub }) => {
   const percentLeft = sub.total ? Math.round((sub.left / sub.total) * 100) : 0;
   const daysLeft = sub.daysLeft ?? 0;
+  const grace = sub.status === "grace";
 
   let alert: React.ReactNode = null;
-  if (sub.left <= 2 || daysLeft <= 3) {
+  if (grace) {
+    alert = (
+      <div className="cab-alert cab-alert--bad">
+        Срок абонемента закончился {shortDate(sub.endDate)}, началась заморозка. Приходите на
+        тренировки, чтобы успеть отходить оставшиеся занятия до {graceUntilLabel(sub)}
+      </div>
+    );
+  } else if (sub.left <= 2 || daysLeft <= 3) {
     alert = (
       <div className="cab-alert cab-alert--warn">
         Абонемент скоро закончится — продлите его у тренера
@@ -39,14 +67,9 @@ const ActiveSubscription = ({ sub }: { sub: Sub }) => {
       <div className="cab-progress" aria-hidden>
         <div style={{ width: `${percentLeft}%` }} />
       </div>
-      <div className="cab-muted">
-        Действует до {shortDate(sub.endDate)}
-        {daysLeft >= 0 && (
-          <>
-            {" "}
-            · {daysLeft === 0 ? "последний день" : `ещё ${daysLeft} ${plural(daysLeft, DAYS)}`}
-          </>
-        )}
+      <div className={grace ? "cab-grace-until" : "cab-muted"}>
+        {grace ? `⏳ Заморозка: доходить до ${graceUntilLabel(sub)}` : `Действует до ${shortDate(sub.endDate)}`}
+        {daysLeft >= 0 && <> · {daysLeftLabel(daysLeft)}</>}
       </div>
       {alert}
       {sub.adjustments.length > 0 && (
@@ -77,7 +100,10 @@ export const SubscriptionSection = ({ data }: { data: Cabinet["subscription"] })
   const { active, upcoming, history } = data;
 
   return (
-    <section className="cab-card" id="subscription">
+    <section
+      className={`cab-card${active?.status === "grace" ? " cab-card--grace" : ""}`}
+      id="subscription"
+    >
       <h2>Абонемент</h2>
 
       {active ? (
@@ -90,7 +116,7 @@ export const SubscriptionSection = ({ data }: { data: Cabinet["subscription"] })
 
       {upcoming.map((s) => (
         <div key={s.id} className="cab-alert cab-alert--info">
-          Следующий: {s.total} {plural(s.total, SESSIONS)} с {shortDate(s.startDate)} по{" "}
+          Следующий: {s.left} {plural(s.left, SESSIONS)} с {shortDate(s.startDate)} по{" "}
           {shortDate(s.endDate)}
         </div>
       ))}

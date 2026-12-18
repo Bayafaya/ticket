@@ -10,7 +10,7 @@ import { InfoSection } from "@/modules/cabinet/ui/InfoSection";
 import { ProfileHeader } from "@/modules/cabinet/ui/ProfileHeader";
 import { RatingSection } from "@/modules/cabinet/ui/RatingSection";
 import { ResultsSection } from "@/modules/cabinet/ui/ResultsSection";
-import { SubscriptionSection } from "@/modules/cabinet/ui/SubscriptionSection";
+import { GraceBanner, SubscriptionSection } from "@/modules/cabinet/ui/SubscriptionSection";
 import { NewsSection, TasksSection } from "@/modules/cabinet/ui/TasksSection";
 import { TrainingsSection } from "@/modules/cabinet/ui/TrainingsSection";
 import { VisitsSection } from "@/modules/cabinet/ui/VisitsSection";
@@ -43,6 +43,8 @@ const CabinetPage = async ({ params, searchParams }: Props) => {
     <main className="cab" style={{ "--tier": profile.profile.title.color } as React.CSSProperties}>
       <ProfileHeader token={token} student={student} groups={groups} data={profile} />
 
+      <GraceBanner sub={subscription.active} />
+
       <NewsSection news={profile.news} />
 
       <nav className="cab-nav" aria-label="Разделы">
@@ -60,7 +62,7 @@ const CabinetPage = async ({ params, searchParams }: Props) => {
       <AwardsSection profile={profile.profile} />
       {profile.tasks.length > 0 && <TasksSection tasks={profile.tasks} />}
       <TrainingsSection token={token} week={week} />
-      <ResultsSection series={series} />
+      <ResultsSection token={token} series={series} form={cabinet.resultForm} />
       <SubscriptionSection data={subscription} />
       <VisitsSection visits={visits} />
       <InfoSection groups={groups} info={profile.info} />
