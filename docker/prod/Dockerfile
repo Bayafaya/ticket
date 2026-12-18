@@ -3,17 +3,15 @@ FROM node:22-alpine AS base
 RUN apk add --no-cache libc6-compat
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# 1. Зависимости
-FROM base AS deps
-WORKDIR /app
-COPY package.json yarn.lock ./
-RUN yarn install --frozen-lockfile --network-timeout 600000
-
-# 2. Сборка. Секреты (DATABASE_URI, PAYLOAD_SECRET) на этапе сборки не нужны —
-# они передаются контейнеру при запуске через env_file.
+# 1–2. Зависимости и сборка в одном этапе: node_modules не копируются между этапами
+# (лишняя копия ~1 ГБ на маленьком диске сервера давала «no space left on device»),
+# кеш yarn удаляется сразу. Слой с yarn install по-прежнему кешируется, пока не менялся yarn.lock.
+# Секреты (DATABASE_URI, PAYLOAD_SECRET) на этапе сборки не нужны — они передаются
+# контейнеру при запуске через env_file.
 FROM base AS builder
 WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
+COPY package.json yarn.lock ./
+RUN yarn install --frozen-lockfile --network-timeout 600000 && yarn cache clean
 COPY . .
 RUN yarn build
 
